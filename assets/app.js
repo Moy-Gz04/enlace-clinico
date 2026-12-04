@@ -371,6 +371,8 @@ const ICON = {
   hoy:svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   pacientes:svg('<path d="M16 21v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V21"/><circle cx="9" cy="7.5" r="3.5"/><path d="M22 21v-1.5a4 4 0 0 0-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8"/>'),
   caja:svg('<rect x="2.5" y="6" width="19" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 9.5h.01M18 15.5h.01M5 6l2-3h10l2 3"/>'),
+  editar:svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
+  pausa:svg('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'),
   horario:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   salir:svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
   png:svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>'),
@@ -756,7 +758,13 @@ function vistaMedicos(){
       <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip ${e.cls}">${esc(e.txt)}</span>${u?`<span class="chip ${u.activo?"ok":"bad"}">@${esc(u.usuario)}${u.activo?"":" · desactivado"}</span>`:'<span class="chip neu">Sin cuenta</span>'}${tieneAdmin(x)?`<span class="chip ${sec.length?"ok":"warn"}">${sec.length?`${sec.length} secretaria${sec.length>1?"s":""}`:"Sin secretaria"}</span>`:""}${x.ejemplo?'<span class="chip ex">Prueba</span>':""}</div>
       <div class="plan">${insigniaPlan(planDe(x).id)}<span>Plan ${esc(planDe(x).nombre)}</span><b class="num">${planDe(x).prueba?"Gratis":dinero(x.cuota)}${planDe(x).prueba?"":'<small style="font-size:12px;color:var(--ink-3)">/mes</small>'}</b></div>
       <dl class="kv"><dt>Teléfono</dt><dd class="num">${esc(x.telefono||"—")}</dd><dt>Consultorio</dt><dd>${esc(x.consultorio)}${x.direccion?`, ${esc(x.direccion)}`:""}</dd><dt>Horario</dt><dd>${esc(textoHorario(x))}</dd><dt>Próx. pago</dt><dd>${x.proximoPago?esc(fechaCorta(x.proximoPago)):"—"}</dd><dt>Citas próximas</dt><dd class="num">${n}</dd></dl>
-      <div class="doc-foot"><button type="button" class="btn btn-sm btn-primary" data-ver-perfil="${esc(x.id)}">Ver perfil</button><button type="button" class="btn btn-sm" data-edit-doc="${esc(x.id)}">Editar</button>${tieneAdmin(x)?`<button type="button" class="btn btn-sm" data-secre="${esc(x.id)}">Secretaria</button>`:""}<button type="button" class="btn btn-sm" data-pago="${esc(x.id)}">Registrar pago</button><button type="button" class="btn btn-sm" data-pausa="${esc(x.id)}">${x.estado==="pausada"?"Reactivar":"Pausar"}</button></div>
+      <nav class="doc-menu" aria-label="Acciones de ${esc(x.nombre)}">
+        <button type="button" class="dm dm-pri" data-ver-perfil="${esc(x.id)}" title="Ver perfil">${ICON.perfil}<span>Perfil</span></button>
+        <button type="button" class="dm" data-edit-doc="${esc(x.id)}" title="Editar médico">${ICON.editar}<span>Editar</span></button>
+        ${tieneAdmin(x)?`<button type="button" class="dm" data-secre="${esc(x.id)}" title="Cuentas de secretaria">${ICON.pacientes}<span>Secretaria</span></button>`:""}
+        <button type="button" class="dm" data-pago="${esc(x.id)}" title="Registrar pago">${ICON.caja}<span>Pago</span></button>
+        <button type="button" class="dm ${x.estado==="pausada"?"":"dm-riesgo"}" data-pausa="${esc(x.id)}" title="${x.estado==="pausada"?"Reactivar suscripción":"Pausar suscripción"}">${x.estado==="pausada"?ICON.hoy:ICON.pausa}<span>${x.estado==="pausada"?"Reactivar":"Pausar"}</span></button>
+      </nav>
     </article>`; }).join("")}</div>` : `<div class="panel empty"><b>Aún no tienes suscriptores</b>Registra a tu primer médico para empezar a agendar sus citas.<div style="margin-top:12px"><button type="button" class="btn btn-primary" data-nuevo-doc>${ICON.mas}Nuevo suscriptor</button></div></div>`}`;
 }
 
