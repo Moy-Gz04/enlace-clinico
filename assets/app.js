@@ -1842,7 +1842,7 @@ async function agendar(ev){
   if(nombre.length<3){ msg.textContent="Escribe el nombre completo del paciente."; $("#pNombre").focus(); return; }
   if(tel && !/^[\d\s()+-]{7,20}$/.test(tel)){ msg.textContent="El teléfono solo puede llevar números, espacios y ( ) + -."; $("#pTel").focus(); return; }
   if(edad && (Number(edad)<0 || Number(edad)>120)){ msg.textContent="Revisa la edad."; return; }
-  Store.cargar();   // por si otra pestaña agendó mientras tanto
+  try{ await Store.cargar({silencioso:true}); }catch(e){}   // por si otra pestaña agendó mientras tanto
   { const no = puede(docById(S.ag.doctorId), "agendar"); if(no){ msg.textContent = no; return; } }
   { const no = conflicto(docById(S.ag.doctorId), S.ag.fecha, S.ag.hora); if(no){ msg.textContent = no; return; } }
   const c = { id:"cit-"+randHex(6), folio:nuevoFolio(), token:randHex(8), doctorId:S.ag.doctorId, fecha:S.ag.fecha, hora:S.ag.hora, duracion:Number(docById(S.ag.doctorId)?.horario?.duracion||30), estado:"confirmada",
