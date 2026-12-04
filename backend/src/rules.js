@@ -67,7 +67,7 @@ async function reglaCitas(u, previo, nuevo, id) {
     c = { ...(previo || {}), ...nuevo, id };
     for (const k of CAMPOS_SERVIDOR_CITA) { if (previo && k in previo) c[k] = previo[k]; else delete c[k]; }
     // la receta solo pasa de "por enviar" a "enviada", nunca al revés
-    if (previo?.recetaPendiente) c.recetaPendiente = nuevo.recetaPendiente !== false; else delete c.recetaPendiente;
+    if (previo && "recetaPendiente" in previo) c.recetaPendiente = !!previo.recetaPendiente && nuevo.recetaPendiente !== false; else delete c.recetaPendiente;
     if (previo?.estado === "atendida") c.estado = "atendida";
     else if (c.estado === "atendida" && esRecep(u)) no("Solo el médico marca una cita como atendida.");
     if (!previo) { c.token = randHex(8); c.creadoPor = u.usuario; c.creado = new Date().toISOString(); }
