@@ -157,10 +157,10 @@ input[type="file"].input{padding:8px 12px}
 .acc-pie-corto .acc-link{font-size:12.5px;color:var(--ink-2)}
 
 /* barra de acciones de la tarjeta del médico: una fila, compacta, segmentada */
-.doc-menu{container-type:inline-size;display:flex;margin-top:auto;padding:3px;gap:2px;border-radius:12px;border:1px solid var(--glass-brd);
+.doc-menu{container-type:inline-size;display:flex;margin-top:auto;padding:3px;gap:0;border-radius:12px;border:1px solid var(--glass-brd);
   background:linear-gradient(180deg,var(--glass-2),var(--glass));box-shadow:inset 0 1px 0 var(--glass-hi)}
-.doc-menu .dm{flex:1 1 auto;min-width:0;height:30px;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 7px;
-  border:0;border-radius:9px;background:transparent;color:var(--ink-2);font:600 12px/1 var(--f-body);cursor:pointer;white-space:nowrap;
+.doc-menu .dm{flex:1 1 auto;min-width:0;height:30px;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 5px;
+  border:0;border-radius:9px;background:transparent;color:var(--ink-2);font:600 11.5px/1 var(--f-body);cursor:pointer;white-space:nowrap;
   transition:background .15s,color .15s}
 .doc-menu .dm svg{width:14px;height:14px;flex:none;display:none}
 @container (min-width:300px){ .doc-menu .dm-pri svg{display:block} }
