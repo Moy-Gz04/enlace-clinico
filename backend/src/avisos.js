@@ -28,7 +28,7 @@ export async function enviarPush(destino, aviso) {
   try {
     let ids = destino.usuarioIds || [];
     if (destino.rol) ids = (await q(`SELECT id FROM usuarios WHERE rol=$1 AND activo`, [destino.rol])).rows.map(x => x.id);
-    if (destino.doctorId) ids = (await q(`SELECT id FROM usuarios WHERE doctor_id=$1 AND activo`, [destino.doctorId])).rows.map(x => x.id);
+    if (destino.doctorId) ids = (await q(`SELECT id FROM usuarios WHERE doctor_id=$1 AND rol='medico' AND activo`, [destino.doctorId])).rows.map(x => x.id);
     if (!ids.length) return;
     const subs = (await q(`SELECT endpoint, data FROM push_subs WHERE usuario_id = ANY($1)`, [ids])).rows;
     const cuerpo = JSON.stringify({ titulo: aviso.titulo, texto: aviso.texto, vista: aviso.vista || "", etiqueta: aviso.etiqueta || randHex(4) });

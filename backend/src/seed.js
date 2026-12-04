@@ -5,6 +5,12 @@ import bcrypt from "bcryptjs";
 import { q, docPut, bitacora, tocar } from "./db.js";
 import { hoy, addDays, addMonths, randHex, aleatorio, rangoDelDia, hhmm, firmar } from "./util.js";
 
+/* Plan para consultorios con secretaria propia: ella opera Assistant en el lugar */
+export const PLAN_ADMINISTRACION = { id:"administracion", nombre:"Administración", precio:1990, orden:4, activo:true, destacado:false,
+  lema:"Tu secretaria lleva todo el consultorio desde Assistant.",
+  limites:{ citasMes:0, descargas:true, reagendar:true, recordatorios:true, reportes:true, recepcionPropia:true },
+  incluye:["Cuenta para la secretaria del consultorio","Agenda, citas y tickets con QR","Cobros y corte de caja del día","Expediente de cada paciente","Sala de espera y verificación de tickets"], excluye:[] };
+
 export const PLANES_BASE = [
   { id:"prueba", nombre:"Prueba gratis", precio:0, dias:7, orden:0, activo:true, destacado:false, prueba:true,
     lema:"Conoce la recepción virtual sin costo durante 7 días.",
@@ -24,6 +30,7 @@ export const PLANES_BASE = [
     lema:"Para consultorios con varios horarios, sedes o asistentes.",
     limites:{ citasMes:0, descargas:true, reagendar:true, recordatorios:true, reportes:true },
     incluye:["Todo lo del plan Profesional","Atención prioritaria de la recepción","Lista de espera para huecos que se liberan","Hasta 2 sedes de consulta"], excluye:[] },
+  PLAN_ADMINISTRACION,
 ];
 
 export const USUARIOS_PRUEBA = [

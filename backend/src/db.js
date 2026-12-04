@@ -18,7 +18,7 @@ export async function crearEsquema() {
     CREATE TABLE IF NOT EXISTS usuarios (
       id            TEXT PRIMARY KEY,
       usuario       TEXT UNIQUE NOT NULL,
-      rol           TEXT NOT NULL CHECK (rol IN ('admin','medico')),
+      rol           TEXT NOT NULL,
       doctor_id     TEXT,
       nombre        TEXT,
       hash          TEXT NOT NULL,
@@ -50,6 +50,8 @@ export async function crearEsquema() {
       clave TEXT PRIMARY KEY,
       valor TEXT
     );
+    ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_rol_check;
+    ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check CHECK (rol IN ('admin','medico','recepcion'));
   `);
 }
 
