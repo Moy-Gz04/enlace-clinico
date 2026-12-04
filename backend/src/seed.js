@@ -6,7 +6,7 @@ import { q, docPut, bitacora, tocar } from "./db.js";
 import { hoy, addDays, addMonths, randHex, aleatorio, rangoDelDia, hhmm, firmar } from "./util.js";
 
 /* Plan para consultorios con secretaria propia: ella opera Assistant en el lugar */
-export const PLAN_ADMINISTRACION = { id:"administracion", nombre:"Administración", precio:1990, orden:4, activo:true, destacado:false,
+export const PLAN_ADMINISTRACION = { id:"administracion", nombre:"Administración", precio:399, orden:4, activo:true, destacado:false,
   lema:"Tu secretaria lleva todo el consultorio desde Assistant.",
   limites:{ citasMes:0, descargas:true, reagendar:true, recordatorios:true, reportes:true, recepcionPropia:true },
   incluye:["Cuenta para la secretaria del consultorio","Agenda, citas y tickets con QR","Cobros y corte de caja del día","Expediente de cada paciente","Sala de espera y verificación de tickets"], excluye:[] };

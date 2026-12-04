@@ -69,7 +69,7 @@ const PLANES_BASE = [
     limites:{ citasMes:0, descargas:true, reagendar:true, recordatorios:true, reportes:true },
     incluye:["Todo lo del plan Profesional","Atención prioritaria de la recepción","Lista de espera para huecos que se liberan","Hasta 2 sedes de consulta"],
     excluye:[] },
-  { id:"administracion", nombre:"Administración", precio:1990, orden:4, activo:true, destacado:false,
+  { id:"administracion", nombre:"Administración", precio:399, orden:4, activo:true, destacado:false,
     lema:"Tu secretaria lleva todo el consultorio desde Assistant.",
     limites:{ citasMes:0, descargas:true, reagendar:true, recordatorios:true, reportes:true, recepcionPropia:true },
     incluye:["Cuenta para la secretaria del consultorio","Agenda, citas y tickets con QR","Cobros y corte de caja del día","Expediente de cada paciente","Sala de espera y verificación de tickets"],
@@ -145,17 +145,16 @@ function leerCodigo(t){
 
 /* ================= almacén de pruebas (localStorage) ================= */
 const API = String(window.EC_API || "").replace(/\/$/, "");
-/* Ventana de "cargando": aparece si una operación con el servidor tarda más
-   de medio segundo, bloquea la pantalla mientras tanto y dice qué ocurre. */
+/* Indicador médico compartido: se muestra solo si la operación tarda. */
+const cargaMedica = () => '<div class="medical-loading-stage" role="status" aria-label="Cargando"><span class="medical-loader" aria-hidden="true"></span></div>';
 const Cargando = (() => {
-  let n = 0, timer = null, lento = null, el = null, texto = "Cargando…";
+  let n = 0, timer = null, el = null, texto = "Cargando…";
   const crear = () => { el = document.createElement("div"); el.className = "cargando"; el.setAttribute("role","status"); el.setAttribute("aria-live","polite");
-    el.innerHTML = `<div class="cargando-caja"><span class="cargando-marca">${typeof ICON!=="undefined"?ICON.marca:""}</span><span class="cargando-barra"><i></i></span><b></b><small>Un momento, por favor.</small></div>`; document.body.appendChild(el); };
-  const mostrar = () => { if(!el) crear(); el.querySelector("b").textContent = texto; el.querySelector("small").textContent = "Un momento, por favor."; el.classList.add("visible");
-    lento = setTimeout(()=>{ if(el) el.querySelector("small").textContent = "El servidor está despertando; puede tardar hasta un minuto la primera vez."; }, 6000); };
+    el.innerHTML = '<span class="medical-loader" aria-hidden="true"></span>'; el.setAttribute("aria-hidden","true"); document.body.appendChild(el); };
+  const mostrar = () => { if(!el) crear(); el.setAttribute("aria-label",texto); el.removeAttribute("aria-hidden"); el.classList.add("visible"); };
   return {
-    inicio(t){ texto = t || texto; if(n++ === 0){ clearTimeout(timer); timer = setTimeout(mostrar, 450); } else if(el?.classList.contains("visible")) el.querySelector("b").textContent = texto; },
-    fin(){ if(n === 0) return; if(--n === 0){ clearTimeout(timer); clearTimeout(lento); el?.classList.remove("visible"); } },
+    inicio(t){ texto = t || "Cargando…"; if(n++ === 0){ clearTimeout(timer); timer = setTimeout(mostrar, 450); } else if(el?.classList.contains("visible")) el.setAttribute("aria-label",texto); },
+    fin(){ if(n === 0) return; if(--n === 0){ clearTimeout(timer); el?.classList.remove("visible"); el?.setAttribute("aria-hidden","true"); } },
   };
 })();
 const TOKEN_KEY = "enlace-clinico:token";
@@ -435,9 +434,9 @@ const TEMA_KEY = "assistant:tema";
 function temaActual(){ return document.documentElement.dataset.theme || "light"; }
 function aplicarTema(t){ document.documentElement.dataset.theme = t; try{ localStorage.setItem(TEMA_KEY, t); }catch(e){} document.querySelectorAll(".tema-switch").forEach(b=>{ b.setAttribute("aria-checked", String(t==="dark")); b.title = t==="dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"; }); document.querySelector('meta[name="theme-color"]')?.setAttribute("content", t==="dark" ? "#0A0A0A" : "#FFFFFF"); }
 (()=>{ let t=null; try{ t=localStorage.getItem(TEMA_KEY); }catch(e){} if(!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.dataset.theme = t; })();
-function switchTema(){
+function switchTema(compacto=false){
   const osc = temaActual()==="dark";
-  return `<button type="button" class="tema-switch" role="switch" aria-checked="${osc}" aria-label="Modo oscuro" title="${osc?"Cambiar a modo claro":"Cambiar a modo oscuro"}">
+  return `<button type="button" class="tema-switch ${compacto?"utility-theme":""}" role="switch" aria-checked="${osc}" aria-label="Modo oscuro" title="${osc?"Cambiar a modo claro":"Cambiar a modo oscuro"}">
     <span class="ts-ico sol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>
     <span class="ts-ico luna" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
     <span class="ts-perilla" aria-hidden="true"></span></button>`;
@@ -508,12 +507,11 @@ async function entrar(ev){
   const err=$("#lErr"), btn=$("#lGo"), usuario=limpiar($("#lUser").value,32).toLowerCase(), pass=$("#lPass").value;
   const fallo = m => { err.textContent=m; err.hidden=false; btn.disabled=false; btn.textContent="Entrar"; $("#lPass").value=""; $("#lPass").focus(); };
   if(!usuario || !pass) return fallo("Escribe tu usuario y contraseña.");
-  btn.disabled=true; btn.textContent="Verificando…";
+  btn.disabled=true;
   try{
     const r = await Store.api("POST","/auth/login",{ usuario, password:pass },{texto:"Verificando tus datos…"});
     Store.ponerToken(r.token); S.usuario = r.usuario; guardarSesion();
     if(r.usuario.debeCambiar){ pintarCambio(true); return enlazarCambio(); }
-    btn.textContent="Cargando tu agenda…";
     await Store.cargar({texto:"Cargando tu agenda…"}); arrancarApp();
   }catch(e){
     if(e.datos?.codigo==="pago"){ fallo(""); err.hidden=true; return ventanaPago(e.datos); }
@@ -565,10 +563,10 @@ function arrancarApp(){
     <aside class="side" aria-label="Navegación">
       ${MARCA(esAdmin()?"Administración":esRecep()?"Recepción del consultorio":"Portal del médico")}
       <nav class="nav" id="nav"></nav>
-      <div class="side-foot"><div id="notifBox"></div><div class="tema-fila"><span>Modo oscuro</span>${switchTema()}</div><div class="userbox" id="userbox"></div><button type="button" class="btn btn-sm" data-salir>${ICON.salir}Cerrar sesión</button></div>
+      <div class="side-foot"><div class="account-strip"><div class="userbox" id="userbox"></div><button type="button" class="utility-button account-exit" data-salir aria-label="Cerrar sesión" title="Cerrar sesión">${ICON.salir}</button></div></div>
     </aside>
     <div style="min-width:0">
-      <header class="topbar">${MARCA()}<span class="topbar-der">${switchTema()}<button type="button" class="btn btn-sm" data-salir aria-label="Cerrar sesión">${ICON.salir}Salir</button></span></header>
+      <header class="topbar app-tools">${MARCA()}<div class="topbar-der" aria-label="Preferencias"><div data-notif-box></div>${switchTema(true)}</div></header>
       <main class="main"><div class="wrap" id="view"></div></main>
     </div>
     <nav class="tabbar" id="tabbar" aria-label="Navegación"></nav>
@@ -595,7 +593,7 @@ function pintarNav(){
     document.querySelectorAll("#ov [data-v]").forEach(b=>b.addEventListener("click",()=>cerrarCapa()));
     document.querySelector("#ov [data-salir]").addEventListener("click",()=>{ cerrarCapa(); pedirSalida(); });
   };
-  const nb = $("#notifBox"); if(nb) nb.innerHTML = botonNotif();
+  document.querySelectorAll("[data-notif-box]").forEach(nb=>{ nb.innerHTML = botonNotif(); });
   const doc = miDoctor();
   $("#userbox").innerHTML = `${doc?avatarDe(doc):`<span class="avatar" style="--c:#10242A">${esc(iniciales(S.usuario.nombre||S.usuario.usuario))}</span>`}<div><b>${esc(doc?.nombre||S.usuario.nombre||"Recepción")}</b><small>${esRecep()&&miConsultorio()?`Recepción · ${esc(miConsultorio().nombre)}`:`@${esc(S.usuario.usuario)}`}</small></div>`;
 }
@@ -607,6 +605,7 @@ function render(){
   Escaner.detener();
   pintarNav();
   const v = $("#view");
+  v.dataset.screen = S.vista;
   if(esRecep()){
     const me = miConsultorio();
     if(!me){ v.innerHTML = `<div class="panel empty"><b>Tu cuenta no está ligada a un consultorio</b>Pide a Assistant que revise tu cuenta.</div>`; return; }
@@ -1266,7 +1265,7 @@ const Notif = (() => {
 function botonNotif(){
   const e = Notif.estado();
   const txt = e==="activo" ? "Notificaciones activas" : e==="denegado" ? "Notificaciones bloqueadas" : e==="no" ? (/iPhone|iPad/.test(navigator.userAgent) ? "Añade a inicio para avisos" : "Sin notificaciones") : "Activar notificaciones";
-  return `<button type="button" class="btn btn-sm notif-btn ${e}" data-notif ${e==="activo"||e==="no"?"":""}>${ICON.campana}<span>${txt}</span></button>`;
+  return `<button type="button" class="utility-button notification-control ${e}" data-notif title="${txt}" aria-label="${txt}">${ICON.campana}${e==="activo"?'<i aria-hidden="true"></i>':""}</button>`;
 }
 document.addEventListener("click", async e=>{
   if(e.target.closest("[data-notif]")){
@@ -1633,23 +1632,23 @@ function seccionDisponibilidad(me){
   const aus = (me.ausencias||[]).filter(a=>a.hasta>=hoy()).sort((a,b)=>a.desde.localeCompare(b.desde));
   const bloq = (me.bloqueos||[]).filter(bq=>bq.fecha>=hoy()).sort((a,b)=>(a.fecha+a.desde).localeCompare(b.fecha+b.desde));
   return `
-  <section class="panel panel-b disp" style="display:flex;flex-direction:column;gap:18px">
-    <div><h2 style="font-size:17px">${esRecep()?`Disponibilidad de ${esc(me.nombre)}`:"Mi disponibilidad"}</h2><p class="note" style="margin:4px 0 0">${esRecep()?"Solo se puede agendar en los días y horas marcados aquí. Los cambios se aplican al momento.":"Tu recepción solo agenda en los días y horas que marques aquí. Los cambios se aplican al momento."}</p></div>
+  <section class="panel panel-b disp schedule-layout">
+    <div class="schedule-intro"><h2>Disponibilidad de consulta</h2><p class="note">Define la semana habitual y registra las excepciones.</p></div>
     <form id="fHor" class="disp-bloque" novalidate>
-      <b>Mi horario de la semana</b>
-      <p class="note" style="margin:-6px 0 0">Activa los días que consultas y pon de qué hora a qué hora atiendes cada uno.</p>
+      <b>Semana habitual</b>
+      <p class="note" style="margin:-6px 0 0">Activa cada día y ajusta su horario.</p>
       <div class="semana-hor">${[1,2,3,4,5,6,0].map(n=>{ const on=(h.dias||[]).includes(n); const r=h.horas?.[n]||{inicio:h.inicio||"09:00",fin:h.fin||"17:00"}; return `
         <div class="dia-hor ${on?"on":""}" data-fila="${n}">
-          <label class="interruptor"><input type="checkbox" data-hdia="${n}" ${on?"checked":""}><span class="sw" aria-hidden="true"></span><b>${["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"][n]}</b></label>
+          <label class="interruptor"><input type="checkbox" data-hdia="${n}" ${on?"checked":""} aria-label="${["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"][n]}"><span class="sw" aria-hidden="true"></span><b class="day-full">${["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"][n]}</b><b class="day-short" aria-hidden="true">${["Dom","Lun","Mar","Mié","Jue","Vie","Sáb"][n]}</b></label>
           <span class="rango"><input class="input" type="time" step="300" data-hini="${n}" value="${esc(r.inicio)}" aria-label="Hora de inicio"><span>a</span><input class="input" type="time" step="300" data-hfin="${n}" value="${esc(r.fin)}" aria-label="Hora de fin"></span>
           <span class="no-atiende">No consulto</span>
         </div>`; }).join("")}</div>
       <div class="grid3"><label class="field" for="hDur"><span>Duración de cada cita</span><select class="input" id="hDur">${[15,20,30,40,45,60,90].map(m=>`<option value="${m}" ${Number(h.duracion)===m?"selected":""}>${m} min</option>`).join("")}</select></label></div>
       <div style="display:flex;justify-content:flex-end;gap:10px;align-items:center;flex-wrap:wrap"><span class="note" id="hMsg" role="status"></span><button type="submit" class="btn btn-primary">Guardar horario</button></div>
     </form>
+    <details class="schedule-exception" ${bloq.length?"open":""}><summary><span>Bloqueos de horario<small>Reservar horas específicas</small></span><span class="exception-count">${bloq.length}</span></summary>
     <form id="fBloq" class="disp-bloque" novalidate>
-      <b>Horas que ya tengo ocupadas</b>
-      <p class="note" style="margin:-6px 0 0">¿Agendaste a alguien por tu cuenta? Marca esa hora y tu recepción no podrá usarla.</p>
+      <p class="note" style="margin:-6px 0 0">Reserva un intervalo que no estará disponible para citas.</p>
       <div class="grid-bloq">
         <label class="field" for="bFecha"><span>Día</span><input class="input" id="bFecha" type="date" min="${hoy()}" value="${hoy()}"></label>
         <label class="field" for="bDesde"><span>De</span><input class="input" id="bDesde" type="time" step="300"></label>
@@ -1658,13 +1657,14 @@ function seccionDisponibilidad(me){
       </div>
       <div style="display:flex;justify-content:flex-end;gap:10px;align-items:center;flex-wrap:wrap"><span class="note" id="bMsg" role="status"></span><button type="submit" class="btn">Bloquear esta hora</button></div>
       ${bloq.length?`<ul class="aus-lista bloq-lista">${bloq.map(bq=>`<li><span><b>${esc(fechaLarga(bq.fecha))} · <span class="num">${esc(h12(bq.desde))} a ${esc(h12(bq.hasta))}</span></b>${bq.motivo?`<small>${esc(bq.motivo)}</small>`:""}</span><button type="button" class="btn btn-sm" data-bloq-quitar="${esc(bq.id)}">Liberar</button></li>`).join("")}</ul>`:`<p class="note" style="margin:0">No tienes horas bloqueadas.</p>`}
-    </form>
+    </form></details>
+    <details class="schedule-exception" ${aus.length?"open":""}><summary><span>Ausencias<small>Días completos sin consulta</small></span><span class="exception-count">${aus.length}</span></summary>
     <form id="fAus" class="disp-bloque" novalidate>
-      <b>Días completos que no voy a atender</b>
       <div class="grid3"><label class="field" for="aDesde"><span>Desde</span><input class="input" id="aDesde" type="date" min="${hoy()}" value="${hoy()}"></label><label class="field" for="aHasta"><span>Hasta</span><input class="input" id="aHasta" type="date" min="${hoy()}" value="${hoy()}"></label><label class="field" for="aMotivo"><span>Motivo (opcional)</span><input class="input" id="aMotivo" maxlength="60" placeholder="Vacaciones, congreso…"></label></div>
       <div style="display:flex;justify-content:flex-end;gap:10px;align-items:center"><span class="note" id="aMsg" role="status"></span><button type="submit" class="btn">Agregar ausencia</button></div>
       ${aus.length?`<ul class="aus-lista">${aus.map(a=>`<li><span><b>${a.desde===a.hasta?esc(fechaLarga(a.desde)):`${esc(fechaCorta(a.desde))} al ${esc(fechaCorta(a.hasta))}`}</b>${a.motivo?`<small>${esc(a.motivo)}</small>`:""}</span><button type="button" class="btn btn-sm" data-aus-quitar="${esc(a.id)}">Quitar</button></li>`).join("")}</ul>`:`<p class="note" style="margin:0">No tienes ausencias programadas.</p>`}
     </form>
+    </details>
   </section>`;
 }
 function enlazarDisponibilidad(){
@@ -2078,7 +2078,7 @@ function tarjetaVerificacion(tipo, titulo, texto, filas){
 async function verificar(){
   const entrada = $("#vq"), out=$("#vres"); const t = limpiar(entrada.value, 800); if(!t){ out.innerHTML=""; return; }
   const q = /^T-/i.test(t) ? { folio:t.toUpperCase() } : leerCodigo(t); if(q.folio) entrada.value = q.folio;
-  out.innerHTML = `<p class="note" style="margin:0">Verificando…</p>`;
+  out.innerHTML = "";
   try{
     const r = await Store.api("POST","/verificar",{ codigo:t },{texto:"Verificando el ticket…"});
     const c = r.cita;
@@ -2240,12 +2240,12 @@ function vistaHoyRecep(){
   const avisos = d().citas.filter(c=>c.avisoPendiente).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
   const recetas = d().citas.filter(c=>c.recetaPendiente);
   const enC = deHoy.find(c=>c.enConsulta);
-  const fila = c => { const cb = cobroDe(c.id); return `<div class="row" style="cursor:default;grid-template-columns:76px minmax(0,1fr) auto">
+  const fila = c => { const cb = cobroDe(c.id); return `<div class="row reception-row">
       <span class="when"><b class="num">${esc(h12(c.hora))}</b><small>${c.enConsulta?"En consulta":c.estado==="atendida"?"Atendida":"En espera"}</small></span>
-      <span class="who"><b>${esc(c.paciente?.nombre)}</b><small>${esc(c.paciente?.motivo||"Consulta")}${c.paciente?.telefono?` · <span class="num">${esc(c.paciente.telefono)}</span>`:""}</small></span>
+      <span class="reception-patient"><span class="patient-avatar">${esc(iniciales(c.paciente?.nombre||"Paciente"))}</span><span class="who"><b>${esc(c.paciente?.nombre)}</b><small>${esc(c.paciente?.motivo||"Consulta")}${c.paciente?.telefono?` · <span class="num">${esc(c.paciente.telefono)}</span>`:""}</small></span></span>
       <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${cb?`<span class="chip ok">Pagado ${dinero(cb.monto)}</span>`:`<button type="button" class="btn btn-sm" data-cobrar="${esc(c.id)}">${ICON.caja}Cobrar</button>`}<button type="button" class="btn btn-sm btn-primary" data-ticket="${esc(c.id)}">Ticket</button></span></div>`; };
   return `
-  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Recepción de ${esc(me.nombre)}</h1><p>Agenda del día, pacientes en espera y lo cobrado en caja.</p></div>
+  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Recepción</h1><p>${esc(me.nombre)} · ${esc(me.consultorio||"Agenda del consultorio")}</p></div>
     <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-sala="${esc(me.id)}">${ICON.sala}Sala de espera</button><button type="button" class="btn btn-primary" data-v="agendar">${ICON.mas}Agendar cita</button></span></div>
   <div class="kpis">
     <div class="panel kpi"><span>Citas de hoy</span><b class="num">${deHoy.length}</b><small>${deHoy.filter(c=>c.estado==="atendida").length} atendidas${enC?" · 1 en consulta":""}</small></div>
@@ -2257,7 +2257,7 @@ function vistaHoyRecep(){
     <div class="rows">${recetas.map(c=>`<div class="row" style="cursor:default;grid-template-columns:minmax(0,1fr) auto"><span class="who"><b>${esc(c.paciente?.nombre)} · <span class="num">${esc(c.paciente?.telefono||"sin teléfono")}</span></b><small>${esc(fechaCorta(c.fecha))} ${esc(h12(c.hora))}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn btn-sm" data-ver-consulta="${esc(c.id)}">Ver</button><button type="button" class="btn btn-sm" data-receta-pdf="${esc(c.id)}">${ICON.pdf}PDF</button><button type="button" class="btn btn-sm btn-primary" data-receta-ok="${esc(c.id)}">Entregada</button></span></div>`).join("")}</div></section>`:""}
   ${avisos.length?`<section class="panel avisos"><div class="panel-h"><h2>Pacientes por avisar</h2><span class="chip bad">${avisos.length} cambio${avisos.length>1?"s":""} del médico</span></div>
     <div class="rows">${avisos.map(c=>filaAviso(c, false)).join("")}</div></section>`:""}
-  <section class="panel"><div class="panel-h"><h2>Agenda de hoy</h2><button type="button" class="btn btn-sm" data-v="caja">${ICON.caja}Ir a caja</button></div>
+  <section class="panel reception-agenda"><div class="panel-h"><div><h2>Agenda de hoy</h2><p class="note">${deHoy.filter(c=>c.estado==="confirmada"&&!c.enConsulta).length} en espera · ${deHoy.filter(c=>c.enConsulta).length} en consulta</p></div><button type="button" class="btn btn-sm" data-v="caja">${ICON.caja}Ir a caja</button></div>
     <div class="rows">${deHoy.length ? deHoy.map(fila).join("") : `<div class="empty"><b>Sin citas para hoy</b>Agenda una cita y aparecerá aquí.</div>`}</div></section>`;
 }
 
@@ -2272,10 +2272,13 @@ function vistaPacientes(){
   <div class="head"><div><div class="eyebrow">Expediente</div><h1>Pacientes</h1><p>Datos, antecedentes, citas, consultas y pagos de cada paciente del consultorio.</p></div>
     ${esRecep()?`<button type="button" class="btn btn-primary" data-pac-nuevo>${ICON.mas}Nuevo paciente</button>`:""}</div>
   <div class="bar"><input class="input" id="pq" type="search" maxlength="60" placeholder="Buscar por nombre, teléfono o correo" value="${esc(S.pacBusca||"")}" aria-label="Buscar paciente"><span class="chip neu">${pacientesDe(me.id).length} pacientes</span></div>
-  ${ver.length ? `<section class="panel"><div class="rows">${ver.map(p=>{ const cs=citasDePaciente(p), ult=cs.find(c=>c.estado!=="cancelada" && c.fecha<=hoy()), sig=cs.filter(c=>c.estado==="confirmada" && c.fecha>=hoy()).pop(); const e=edadDe(p);
-      return `<button type="button" class="row" data-pac="${esc(p.id)}" style="grid-template-columns:40px minmax(0,1fr) auto"><span class="avatar" style="--c:${esc(me.color||"#0E8A5F")};width:36px;height:36px;font-size:13px">${esc(iniciales(p.nombre))}</span>
-        <span class="who"><b>${esc(p.nombre)}</b><small>${e?`${e} años · `:""}${esc(p.telefono||"sin teléfono")}${ult?` · última visita ${esc(fechaCorta(ult.fecha))}`:""}</small></span>
-        <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${p.alergias?'<span class="chip bad">Alergias</span>':""}${sig?`<span class="chip ok">Cita ${esc(fechaCorta(sig.fecha))}</span>`:""}<span class="chip neu">${cs.filter(c=>c.estado!=="cancelada").length} citas</span></span></button>`; }).join("")}</div>
+  ${ver.length ? `<section aria-label="Expedientes de pacientes"><div class="patient-directory">${ver.map(p=>{ const cs=citasDePaciente(p), ult=cs.find(c=>c.estado==="atendida"), sig=cs.filter(c=>c.estado==="confirmada" && c.fecha>=hoy()).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora))[0]; const e=edadDe(p);
+      return `<button type="button" class="patient-card" data-pac="${esc(p.id)}" aria-label="Abrir expediente de ${esc(p.nombre)}">
+        <span class="patient-identity"><span class="patient-avatar">${esc(iniciales(p.nombre))}</span><span><b>${esc(p.nombre)}</b><small>${e!==""&&e!=null?`${esc(e)} años`:'Edad sin registrar'}${p.sexo?` · ${esc(({F:"Femenino",M:"Masculino",O:"Otro"})[p.sexo]||p.sexo)}`:""}</small></span></span>
+        <span class="patient-contact">${ICON.pacientes}<span>${esc(p.telefono||"Teléfono sin registrar")}</span></span>
+        <span class="patient-facts"><span><small>Última consulta</small><b>${ult?esc(fechaCorta(ult.fecha)):"Sin consultas"}</b></span><span><small>Próxima cita</small><b>${sig?`${esc(fechaCorta(sig.fecha))} · ${esc(h12(sig.hora))}`:"Sin programar"}</b></span></span>
+        <span class="patient-card-foot"><span class="patient-alert ${p.alergias?"has-alert":""}">${p.alergias?"Alergias registradas":"Alergias sin registrar"}</span><span class="patient-open">Ver expediente</span></span>
+      </button>`; }).join("")}</div>
     ${l.length>ver.length?`<p class="note" style="margin:10px 16px">Se muestran 40 de ${l.length}. Escribe en el buscador para encontrar a los demás.</p>`:""}</section>`
   : `<div class="panel empty"><b>${q?"Ningún paciente coincide":"Aún no hay pacientes"}</b>${q?"Revisa el nombre o el teléfono.":"Se agregan solos al agendar su primera cita, o regístralos con Nuevo paciente."}</div>`}`;
 }
@@ -2306,8 +2309,8 @@ function expediente(id){
       <label class="field" for="xAnt"><span>Antecedentes</span><textarea class="input" id="xAnt" maxlength="600" rows="2" placeholder="Enfermedades, cirugías, familiares…">${esc(e.antecedentes||"")}</textarea></label>
       <label class="field" for="xNotas"><span>Notas</span><textarea class="input" id="xNotas" maxlength="1500" rows="2">${esc(e.notas||"")}</textarea></label>
     </div>`;
-  capa(`<form class="modal" id="fPac" role="dialog" aria-modal="true" aria-labelledby="xT" novalidate style="width:min(860px,100%)">
-    <div class="modal-h"><div><h2 id="xT">${p?esc(p.nombre):"Nuevo paciente"}</h2>${p?`<div class="note">${edadDe(p)?`${edadDe(p)} años · `:""}${esc(p.telefono||"sin teléfono")}${p.creado?` · en expediente desde ${esc(fechaCorta(p.creado.slice(0,10)))}`:""}</div>`:""}</div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+  capa(`<form class="modal patient-record" id="fPac" role="dialog" aria-modal="true" aria-labelledby="xT" novalidate style="width:min(860px,100%)">
+    <div class="modal-h"><div class="patient-record-heading"><span class="patient-avatar">${p?esc(iniciales(p.nombre)):ICON.pacientes}</span><div><span class="eyebrow">Expediente clínico</span><h2 id="xT">${p?esc(p.nombre):"Nuevo paciente"}</h2>${p?`<div class="note">${edadDe(p)?`${edadDe(p)} años · `:""}${esc(p.telefono||"Teléfono sin registrar")}${p.creado?` · Alta ${esc(fechaCorta(p.creado.slice(0,10)))}`:""}</div>`:""}</div></div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
     ${p?`<div style="padding:0 22px"><span class="seg" role="group" aria-label="Sección"><button type="button" data-xpest="datos" aria-pressed="true">Datos</button><button type="button" data-xpest="historial" aria-pressed="false">Historial (${cs.length})</button></span></div>`:""}
     <div class="modal-b" id="xCuerpo">${datos()}</div>
     <div class="modal-f">${p && esRecep()?`<button type="button" class="btn" id="xAgendar" style="margin-right:auto">${ICON.agendar}Agendar cita</button>`:""}<span class="note" id="xMsg" role="status" style="align-self:center"></span><button type="button" class="btn" data-cerrar>Cerrar</button><button type="submit" class="btn btn-primary" id="xGuardar">${p?"Guardar cambios":"Registrar paciente"}</button></div>
@@ -2355,11 +2358,14 @@ function vistaCaja(){
   </div>
   ${pend.length?`<section class="panel avisos"><div class="panel-h"><h2>Consultas sin cobrar</h2><span class="chip warn">${pend.length}</span></div>
     <div class="rows">${pend.map(c=>`<div class="row" style="cursor:default;grid-template-columns:76px minmax(0,1fr) auto"><span class="when"><b class="num">${esc(h12(c.hora))}</b><small>Atendida</small></span><span class="who"><b>${esc(c.paciente?.nombre)}</b><small>${esc(c.paciente?.motivo||"Consulta")}</small></span>${rec?`<button type="button" class="btn btn-sm btn-primary" data-cobrar="${esc(c.id)}">Cobrar ${me.costoConsulta?dinero(me.costoConsulta):""}</button>`:'<span class="chip warn">Pendiente</span>'}</div>`).join("")}</div></section>`:""}
-  <section class="panel"><div class="panel-h"><h2>Movimientos</h2></div>
-    <div class="rows">${del.length ? del.map(o=>`<div class="row" style="cursor:default;grid-template-columns:76px minmax(0,1fr) auto">
-      <span class="when"><b class="num">${esc(horaDe(o.fecha))}</b><small>@${esc(o.cobradoPor||"")}</small></span>
-      <span class="who"><b>${esc(o.paciente)} · <span class="num">${dinero(o.monto)}</span></b><small>${esc(o.concepto)} · ${esc(METODO_TXT[o.metodo]||o.metodo)}${o.referencia?` · ref. ${esc(o.referencia)}`:""}${o.anulado?` · anulado: ${esc(o.motivoAnulacion||"")}`:""}</small></span>
-      <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${o.anulado?'<span class="chip bad">Anulado</span>':`<button type="button" class="btn btn-sm" data-recibo="${esc(o.id)}">${ICON.pdf}Recibo</button>${rec?`<button type="button" class="btn btn-sm" data-anular="${esc(o.id)}">Anular</button>`:""}`}</span></div>`).join("")
+  <section class="panel cash-ledger"><div class="panel-h"><h2>Movimientos</h2><span class="note">${del.length} registros · MXN</span></div>
+    ${del.length?'<div class="cash-columns" aria-hidden="true"><span>Hora</span><span>Paciente / concepto</span><span>Forma de pago</span><span>Importe</span><span>Acciones</span></div>':""}
+    <div class="rows">${del.length ? del.map(o=>`<div class="cash-row ${o.anulado?"is-void":""}">
+      <span class="when"><b class="num">${esc(horaDe(o.fecha))}</b><small title="${esc(o.cobradoPor||"")}">@${esc(o.cobradoPor||"")}</small></span>
+      <span class="who"><b>${esc(o.paciente)}</b><small>${esc(o.concepto)}${o.anulado?` · Anulado: ${esc(o.motivoAnulacion||"Sin motivo")}`:""}</small></span>
+      <span class="cash-method"><b>${esc(METODO_TXT[o.metodo]||o.metodo)}</b>${o.referencia?`<small>Ref. ${esc(o.referencia)}</small>`:""}</span>
+      <b class="cash-amount num">${dinero(o.monto)}</b>
+      <span class="cash-actions">${o.anulado?'<span class="chip bad">Anulado</span>':`<button type="button" class="btn btn-sm" data-recibo="${esc(o.id)}">${ICON.pdf}Recibo</button>${rec?`<button type="button" class="btn btn-sm" data-anular="${esc(o.id)}">Anular</button>`:""}`}</span></div>`).join("")
       : `<div class="empty"><b>Sin movimientos este día</b>${rec?"Registra el pago de cada consulta al terminar.":"Aún no hay cobros registrados."}</div>`}</div></section>`;
 }
 function formCobro(citaId){
@@ -2457,14 +2463,15 @@ function pdfCorte(dia){
 
 /* ----- horario y cuenta de la secretaria ----- */
 function vistaHorarioRecep(me){
-  return `<div class="head"><div><h1>Horario del médico</h1><p>Días, horas, ausencias y horas bloqueadas de ${esc(me.nombre)}. Solo se puede agendar dentro de este horario.</p></div></div>${seccionDisponibilidad(me)}`;
+  return `<div class="head"><div><div class="eyebrow">Configuración de agenda</div><h1>Horario del médico</h1><p>${esc(me.nombre)} · Horarios, bloqueos y ausencias.</p></div></div>${seccionDisponibilidad(me)}`;
 }
 function vistaCuentaRecep(me){
   return `
-  <div class="head"><div><h1>Mi cuenta</h1><p>Tu acceso como recepción de ${esc(me.nombre)}.</p></div></div>
-  <div class="two">
-    <section class="panel panel-b" style="display:flex;flex-direction:column;gap:14px">
-      <div class="doc-top">${avatarDe(me)}<div><b>${esc(me.nombre)}</b><small>${esc(me.especialidad)}</small></div></div>
+  <div class="head"><div><div class="eyebrow">Perfil y seguridad</div><h1>Mi cuenta</h1><p>Tu acceso y la información del consultorio.</p></div></div>
+  <div class="two reception-account">
+    <section class="panel panel-b account-profile">
+      <div class="account-identity"><span class="patient-avatar">${esc(iniciales(S.usuario.nombre||S.usuario.usuario))}</span><div><span class="eyebrow">Recepción</span><h2>${esc(S.usuario.nombre||S.usuario.usuario)}</h2><p>@${esc(S.usuario.usuario)}</p></div></div>
+      <div class="account-practice"><span class="eyebrow">Consultorio asignado</span><div class="doc-top">${avatarDe(me)}<div><b>${esc(me.nombre)}</b><small>${esc(me.especialidad)}</small></div></div>
       <dl class="kv"><dt>Tu usuario</dt><dd>@${esc(S.usuario.usuario)}</dd><dt>Consultorio</dt><dd>${esc(me.consultorio)}</dd><dt>Dirección</dt><dd>${esc(me.direccion||"—")}</dd><dt>Teléfono</dt><dd class="num">${esc(me.telefono||"—")}</dd><dt>Consulta</dt><dd>${me.costoConsulta?dinero(me.costoConsulta):"—"}</dd><dt>Plan</dt><dd>${esc(planDe(me).nombre)}</dd></dl>
       <p class="note" style="margin:0">Para cambiar los datos del consultorio o el costo de la consulta, el médico lo pide a Assistant.</p>
     </section>
@@ -2524,7 +2531,7 @@ function enlazarAdministracion(v){
   if(!window.crypto?.subtle){ $("#root").innerHTML = `<div class="empty" style="padding-top:20vh"><b>Navegador no compatible</b>Abre Assistant en un navegador actualizado y con conexión segura (https).</div>`; return; }
   if(Store.token && leerSesion()){
     try{
-      $("#root").innerHTML = `<div class="empty" style="padding-top:20vh"><b>Cargando tu agenda…</b></div>`;
+      $("#root").innerHTML = cargaMedica();
       const r = await Store.api("GET","/auth/yo"); S.usuario = r.usuario; guardarSesion();
       if(r.usuario.debeCambiar){ pintarCambio(true); enlazarCambio(); }
       else { await Store.cargar(); arrancarApp(); }
