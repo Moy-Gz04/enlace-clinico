@@ -1,0 +1,13 @@
+# Mantiene despierta la API en Render: si el servicio se duerme, no salen los avisos
+# automáticos (recordatorio 10 min antes de cada cita y vencimiento de planes).
+name: Mantener API despierta
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 https://enlace-clinico.onrender.com/api/salud

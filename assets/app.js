@@ -163,6 +163,14 @@ const Store = (() => {
   const COLS = ["doctores","pacientes","citas","planes","solicitudes","mensajes","cobros"];
   let datos = null, base = {}, token = null, version = "", cola = Promise.resolve(true), sincronizando = false;
   try{ token = sessionStorage.getItem(TOKEN_KEY); }catch(e){}
+  /* Al recargar se actualiza cada registro en su mismo objeto: una ventana abierta sigue apuntando
+     a la cita real y lo que guarde no se pierde. */
+  const fusionar = (j) => { if(!datos) return j;
+    for(const k of Object.keys(j)){ if(!Array.isArray(j[k]) || !Array.isArray(datos[k])) continue;
+      const prev = new Map(datos[k].filter(x=>x && x.id).map(x=>[x.id, x]));
+      j[k] = j[k].map(x=>{ const o = x && x.id && prev.get(x.id); if(!o) return x; for(const kk of Object.keys(o)) delete o[kk]; return Object.assign(o, x); }); }
+    return j; };
+  const enSuLugar = (lista, i, data) => { const o = lista[i]; for(const kk of Object.keys(o)) delete o[kk]; Object.assign(o, data); };
   const foto = () => { base = {}; COLS.forEach(c=>{ base[c] = new Map((datos[c]||[]).map(x=>[x.id, JSON.stringify(x)])); }); };
   async function api(metodo, ruta, cuerpo, opc={}){
     let r;
@@ -171,8 +179,9 @@ const Store = (() => {
       r = await fetch(`${API}/api${ruta}`, { method:metodo, headers:{ ...(cuerpo!==undefined?{"Content-Type":"application/json"}:{}), ...(token?{Authorization:`Bearer ${token}`}:{}) }, body: cuerpo!==undefined ? JSON.stringify(cuerpo) : undefined });
     }catch(e){ if(!opc.silencioso) Cargando.fin(); const er = new Error("No hay conexión con el servidor. Revisa tu internet."); er.red = true; throw er; }
     let j = {}; try{ j = await r.json(); }catch(e){}
+    { const nt = r.headers.get("X-Token"); if(nt && token){ token = nt; try{ sessionStorage.setItem(TOKEN_KEY, nt); }catch(e){} } }
     if(!opc.silencioso) Cargando.fin();
-    if(r.status===401 && token && !ruta.startsWith("/auth/login")){ token=null; try{ sessionStorage.removeItem(TOKEN_KEY); }catch(e){} if(typeof cerrarSesion==="function" && S.usuario) setTimeout(()=>cerrarSesion("expirada"),0); }
+    if(r.status===401 && token && !ruta.startsWith("/auth/login")){ token=null; try{ sessionStorage.removeItem(TOKEN_KEY); }catch(e){} if(typeof cerrarSesion==="function" && S.usuario) setTimeout(()=>cerrarSesion("expirada", j.codigo==="bloqueo" ? j.error : ""),0); }
     if(!r.ok){ const er = new Error(j.error || "El servidor no respondió como se esperaba."); er.status = r.status; er.datos = j; throw er; }
     return j;
   }
@@ -188,7 +197,7 @@ const Store = (() => {
           const txt = JSON.stringify(x);
           if(base[c].get(x.id) === txt) continue;
           const { data } = await api("PUT", `/docs/${c}/${encodeURIComponent(x.id)}`, { data:x }, { silencioso: c==="mensajes", texto: c==="citas" ? "Guardando la cita…" : c==="doctores" ? "Guardando el perfil…" : "Guardando…" });
-          const i = lista.findIndex(o=>o.id===x.id); if(i>=0) lista[i] = data;
+          const i = lista.findIndex(o=>o.id===x.id); if(i>=0) enSuLugar(lista, i, data);
           const nuevo = JSON.stringify(data); base[c].set(x.id, nuevo); if(nuevo!==txt) cambioServidor = true;
         }
         for(const id of [...base[c].keys()]) if(!vistos.has(id)){ await api("DELETE", `/docs/${c}/${encodeURIComponent(id)}`); base[c].delete(id); }
@@ -209,7 +218,7 @@ const Store = (() => {
     get d(){ return datos; },
     get token(){ return token; },
     ponerToken(t){ token = t; try{ t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); }catch(e){} },
-    async cargar(opc={}){ const j = await api("GET","/estado",undefined,opc); datos = j; version = j.version; migrar(); foto(); return datos; },
+    async cargar(opc={}){ const j = await api("GET","/estado",undefined,opc); datos = fusionar(j); version = j.version; migrar(); foto(); return datos; },
     /* manda al servidor lo que cambió; devuelve una promesa con true/false */
     guardar(){ cola = cola.then(sincronizar, sincronizar); return cola; },
     /* ¿hay cambios en el servidor? (otro usuario agendó, escribió, etc.) */
@@ -230,6 +239,13 @@ function bitacora(accion, detalle=""){
   Store.api("POST","/bitacora",{accion, detalle:e.detalle},{silencioso:true}).catch(()=>{});
 }
 
+/* Paciente por avisar: el médico canceló la cita o le cambió la hora */
+function filaAviso(c, conMedico){
+  const x = docById(c.doctorId), cambio = c.avisoTipo==="cambio" && c.estado==="confirmada";
+  const [fa, ha] = String(c.horaAnterior||"").split(" ");
+  const que = cambio ? `El médico cambió la hora${fa?` (antes ${fechaCorta(fa)} ${h12(ha)})`:""}: mándale su ticket nuevo` : (c.motivoCancelacion||"Cancelada por el médico");
+  return `<div class="row" style="cursor:default;grid-template-columns:76px minmax(0,1fr) auto"><span class="when"><b class="num">${esc(h12(c.hora))}</b><small>${esc(fechaCorta(c.fecha))}</small></span><span class="who"><b>${esc(c.paciente?.nombre)} · <span class="num">${esc(c.paciente?.telefono||"sin teléfono")}</span></b><small>${conMedico?esc(x?.nombre||"")+" · ":""}${esc(que)}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn btn-sm" data-aviso-ok="${esc(c.id)}">Ya le avisé</button>${cambio?`<button type="button" class="btn btn-sm btn-primary" data-ticket="${esc(c.id)}">Ver ticket</button>`:`<button type="button" class="btn btn-sm btn-primary" data-reubicar="${esc(c.id)}">Reagendar</button>`}</span></div>`;
+}
 function nuevoFolio(){ const d=new Date(); return `EC-${String(d.getFullYear()).slice(2)}${pad(d.getMonth()+1)}-${aleatorio(5)}`; }
 
 /* ================= estado y sesión ================= */
@@ -250,13 +266,15 @@ function exigir(rol, doctorId){
   if(rol==="agenda" && !esAdmin() && !(esRecep() && S.usuario.doctorId===doctorId)) throw new Error("Solo la recepción puede hacer esto.");
   if(rol==="medico" && !esAdmin() && S.usuario.doctorId!==doctorId) throw new Error("Esta cita no pertenece a tu consultorio.");
 }
-function guardarSesion(){ try{ sessionStorage.setItem(SESION_KEY, JSON.stringify({exp:Date.now()+INACTIVIDAD_MS})); }catch(e){} }
+/* la secretaria atiende la recepción todo el día: su sesión aguanta 2 h sin uso; los demás, 20 min */
+const inactividadMs = () => esRecep() ? 2*60*60*1000 : INACTIVIDAD_MS;
+function guardarSesion(){ try{ sessionStorage.setItem(SESION_KEY, JSON.stringify({exp:Date.now()+inactividadMs()})); }catch(e){} }
 function leerSesion(){ try{ const s = JSON.parse(sessionStorage.getItem(SESION_KEY)||"null"); if(!s || s.exp<Date.now()) return null; return s; }catch(e){ return null; } }
-function cerrarSesion(motivo){
+function cerrarSesion(motivo, texto){
   if(S.usuario && motivo!=="expirada"){ bitacora("Cierre de sesión", motivo||""); Notif.baja(); }
   S.usuario=null; Store.ponerToken(null); Store.limpiar(); try{ sessionStorage.removeItem(SESION_KEY); }catch(e){}
   document.querySelectorAll(".toast").forEach(t=>t.remove());
-  cerrarCapa(); pintarLogin(motivo==="inactividad" ? "Tu sesión se cerró por inactividad." : motivo==="expirada" ? "Tu sesión terminó. Vuelve a entrar." : "");
+  cerrarCapa(); pintarLogin(texto || (motivo==="inactividad" ? "Tu sesión se cerró por inactividad." : motivo==="expirada" ? "Tu sesión terminó. Vuelve a entrar." : ""));
 }
 let ultimoToque = 0;
 ["click","keydown","touchstart"].forEach(ev=>document.addEventListener(ev,()=>{ if(S.usuario && Date.now()-ultimoToque>15000){ ultimoToque=Date.now(); guardarSesion(); } },{passive:true}));
@@ -635,8 +653,8 @@ function vistaPanel(){
   </div>
   ${recetas.length?`<section class="panel recetas"><div class="panel-h"><h2>Recetas por enviar al paciente</h2><span class="chip ok">${recetas.length} consulta${recetas.length>1?"s":""} terminada${recetas.length>1?"s":""}</span></div>
     <div class="rows">${recetas.map(c=>{ const x=docById(c.doctorId); return `<div class="row" style="cursor:default;grid-template-columns:auto minmax(0,1fr) auto">${x?avatarDe(x):""}<span class="who"><b>${esc(c.paciente?.nombre)} · <span class="num">${esc(c.paciente?.telefono||"sin teléfono")}</span></b><small>${esc(x?.nombre||"")} · ${esc(fechaCorta(c.fecha))} ${esc(h12(c.hora))}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn btn-sm" data-ver-consulta="${esc(c.id)}">Ver</button><button type="button" class="btn btn-sm" data-receta-pdf="${esc(c.id)}">${ICON.pdf}PDF</button><button type="button" class="btn btn-sm btn-primary" data-receta-ok="${esc(c.id)}">Enviada</button></span></div>`; }).join("")}</div></section>`:""}
-  ${avisos.length?`<section class="panel avisos"><div class="panel-h"><h2>Pacientes por avisar</h2><span class="chip bad">${avisos.length} cita${avisos.length>1?"s":""} cancelada${avisos.length>1?"s":""} por el médico</span></div>
-    <div class="rows">${avisos.map(c=>{ const x=docById(c.doctorId); return `<div class="row" style="cursor:default;grid-template-columns:76px minmax(0,1fr) auto"><span class="when"><b class="num">${esc(h12(c.hora))}</b><small>${esc(fechaCorta(c.fecha))}</small></span><span class="who"><b>${esc(c.paciente?.nombre)} · <span class="num">${esc(c.paciente?.telefono||"sin teléfono")}</span></b><small>${esc(x?.nombre||"")} · ${esc(c.motivoCancelacion||"Cancelada por el médico")}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn btn-sm" data-aviso-ok="${esc(c.id)}">Ya le avisé</button><button type="button" class="btn btn-sm btn-primary" data-reubicar="${esc(c.id)}">Reagendar</button></span></div>`; }).join("")}</div></section>`:""}
+  ${avisos.length?`<section class="panel avisos"><div class="panel-h"><h2>Pacientes por avisar</h2><span class="chip bad">${avisos.length} cambio${avisos.length>1?"s":""} del médico</span></div>
+    <div class="rows">${avisos.map(c=>filaAviso(c, true)).join("")}</div></section>`:""}
   <div class="two">
     <section class="panel"><div class="panel-h"><h2>Próximas citas</h2><button type="button" class="btn btn-sm" data-v="citas">Ver todas</button></div>
       <div class="rows">${prox.length ? prox.slice(0,8).map(c=>filaCita(c)).join("") : `<div class="empty"><b>Sin citas en los próximos 7 días</b>Cuando un paciente te contacte, agenda su cita y aparecerá aquí.</div>`}</div></section>
@@ -770,23 +788,39 @@ function vistaMedicos(){
 
 function vistaVerificar(){
   return `
-  <div class="head"><div><h1>Verificar ticket</h1><p>Escanea el código QR con la cámara o escribe el folio para confirmar que el ticket es auténtico y no fue alterado.</p></div></div>
-  <section class="panel panel-b verif" style="max-width:760px">
+  <div class="head verification-head"><div><span class="eyebrow">Control de acceso · Recepción</span><h1>Verificar ticket</h1><p>Confirma los datos de la cita antes de recibir al paciente.</p></div><span class="verification-seal">${ICON.verificar}Validación de tickets</span></div>
+  <section class="verification-workspace" aria-label="Métodos de verificación">
+    <div class="verification-reader">
+      <div class="verification-section-title"><span class="verification-icon">${ICON.camara}</span><div><h2>Escanea el ticket</h2><p>Desde el celular o una copia impresa.</p></div></div>
+      <div class="verification-viewfinder">
+        <div class="verification-idle" aria-hidden="true">
+          <div class="verification-target"><svg viewBox="0 0 96 96" fill="none"><g stroke="currentColor" stroke-width="5"><rect x="15" y="15" width="23" height="23" rx="3"/><rect x="58" y="15" width="23" height="23" rx="3"/><rect x="15" y="58" width="23" height="23" rx="3"/><path d="M58 56v12h12V56h11M58 81h12m11-10v10M48 15v8m0 23v11M15 48h14m8 0h7"/></g><path d="M24 24h5v5h-5zm43 0h5v5h-5zM24 67h5v5h-5z" fill="currentColor"/></svg></div>
+          <span>Coloca el QR dentro del marco</span>
+        </div>
     <div class="scan" id="scan" hidden>
       <video id="scanVideo" playsinline muted aria-label="Vista de la cámara"></video>
       <div class="scan-marco" aria-hidden="true"></div>
       <p class="scan-txt" id="scanTxt" role="status">Apunta la cámara al código QR del ticket</p>
     </div>
+      </div>
     <div class="verif-acciones">
       <button type="button" class="btn btn-primary" id="scanGo">${ICON.camara}Escanear código QR</button>
       <button type="button" class="btn" id="scanStop" hidden>Detener cámara</button>
     </div>
-    <div class="verif-o"><span>o escríbelo manualmente</span></div>
-    <label class="field" for="vq"><span>Folio o texto del código</span><input class="input mono" id="vq" maxlength="600" autocomplete="off" autocapitalize="characters" placeholder="EC-2610-XXXXX"></label>
-    <div><button type="button" class="btn" id="vgo">Verificar</button></div>
-    <div id="vres" role="status"></div>
-    <p class="note" style="margin:0">Cada ticket lleva una firma HMAC-SHA256 hecha con una clave secreta de la recepción: si alguien cambia el nombre, la fecha o la hora, la firma deja de coincidir.</p>
-  </section>`;
+      <p class="verification-camera-note">La cámara se activa solo cuando tú lo indiques.</p>
+    </div>
+    <div class="verification-manual">
+      <span class="verification-method">INGRESO MANUAL</span>
+      <h2>¿Tienes el folio?</h2>
+      <p>Escríbelo como aparece en el ticket o pega el texto completo del código QR.</p>
+      <label class="field" for="vq"><span>Folio o texto del código</span><input class="input mono" id="vq" maxlength="600" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="verification-hint" placeholder="EC-2610-XXXXX"></label>
+      <span id="verification-hint" class="verification-hint">Encontrarás el folio junto al QR del ticket.</span>
+      <button type="button" class="btn" id="vgo">${ICON.verificar}Verificar ticket</button>
+      <div class="verification-help"><span class="verification-icon">${ICON.verificar}</span><div><h3>Revisa antes de dar acceso</h3><p>El resultado mostrará los datos de la cita y el estado del ticket para que puedas confirmarlos.</p></div></div>
+    </div>
+  </section>
+  <div id="vres" class="verification-result" role="status" aria-live="polite"><div class="verification-pending">${ICON.verificar}<div><b>Todo listo para verificar</b><p>Escanea un QR o ingresa un folio. El resultado aparecerá aquí.</p></div></div></div>
+  <div class="verification-security">${ICON.verificar}<p><b>Protección con firma digital</b> El código QR permite comprobar si los datos del ticket fueron modificados.</p></div>`;
 }
 
 /* ----- escáner de QR con la cámara (tablet o celular) ----- */
@@ -1197,7 +1231,7 @@ function ventanaPago(dt){
 }
 
 /* ================= sala de espera ================= */
-const urlSala = id => `${location.origin}/sala.html?m=${encodeURIComponent(id)}`;
+const urlSala = id => `${location.origin}/sala.html?m=${encodeURIComponent(docById(id)?.salaToken||"")}`;
 function vistaSala(){
   const t = hoy();
   return `<div class="head"><div><h1>Sala de espera</h1><p>Pantalla pública por médico: los pacientes ven su turno (número e iniciales) sin iniciar sesión. Ábrela en una TV o compártela por WhatsApp.</p></div></div>
@@ -2117,7 +2151,7 @@ function formDoctor(x){
   $("#dToggle")?.addEventListener("click", async()=>{ try{ await Store.api("PUT",`/usuarios/${encodeURIComponent(u.id)}`,{activo:!u.activo}); await Store.cargar(); cerrarCapa(); render(); toast(!u.activo?"Acceso reactivado":"Acceso desactivado"); }catch(e){ toast(e.message); } });
   $("#dDel")?.addEventListener("click",()=>{ const n=d().citas.filter(c=>c.doctorId===x.id && c.estado==="confirmada" && c.fecha>=hoy()).length;
     if(n) return confirmar("No se puede eliminar", `${x.nombre} tiene ${n} citas próximas. Cancélalas o reagéndalas primero.`, ()=>{}, false);
-    confirmar("Eliminar médico", `Se eliminará el perfil de ${x.nombre} y su cuenta de acceso. Sus tickets anteriores se conservan.`, ()=>intentar(()=>{ exigir("admin"); d().doctores=d().doctores.filter(o=>o.id!==x.id); d().usuarios=d().usuarios.filter(o=>o.doctorId!==x.id); bitacora("Médico eliminado", x.nombre); Store.guardar(); render(); toast("Médico eliminado"); }), true); });
+    confirmar("Eliminar médico", `Se eliminará el perfil de ${x.nombre}, su cuenta, la de su secretaria y todo su historial: citas, pacientes, cobros y mensajes. No se puede deshacer.`, ()=>intentar(()=>{ exigir("admin"); d().doctores=d().doctores.filter(o=>o.id!==x.id); d().usuarios=d().usuarios.filter(o=>o.doctorId!==x.id); Store.guardar().then(ok=>{ if(ok) return Store.cargar({silencioso:true}).then(()=>{ render(); toast("Médico eliminado"); }); }).catch(()=>{}); render(); }), true); });
   $("#fDoc").addEventListener("submit", async ev=>{
     ev.preventDefault();
     const msg=$("#dMsg"); const err=m=>{ msg.textContent=m; msg.style.color="var(--bad)"; };
@@ -2221,8 +2255,8 @@ function vistaHoyRecep(){
   </div>
   ${recetas.length?`<section class="panel recetas"><div class="panel-h"><h2>Recetas por entregar</h2><span class="chip ok">${recetas.length}</span></div>
     <div class="rows">${recetas.map(c=>`<div class="row" style="cursor:default;grid-template-columns:minmax(0,1fr) auto"><span class="who"><b>${esc(c.paciente?.nombre)} · <span class="num">${esc(c.paciente?.telefono||"sin teléfono")}</span></b><small>${esc(fechaCorta(c.fecha))} ${esc(h12(c.hora))}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn btn-sm" data-ver-consulta="${esc(c.id)}">Ver</button><button type="button" class="btn btn-sm" data-receta-pdf="${esc(c.id)}">${ICON.pdf}PDF</button><button type="button" class="btn btn-sm btn-primary" data-receta-ok="${esc(c.id)}">Entregada</button></span></div>`).join("")}</div></section>`:""}
-  ${avisos.length?`<section class="panel avisos"><div class="panel-h"><h2>Pacientes por avisar</h2><span class="chip bad">${avisos.length} cancelada${avisos.length>1?"s":""} por el médico</span></div>
-    <div class="rows">${avisos.map(c=>`<div class="row" style="cursor:default;grid-template-columns:76px minmax(0,1fr) auto"><span class="when"><b class="num">${esc(h12(c.hora))}</b><small>${esc(fechaCorta(c.fecha))}</small></span><span class="who"><b>${esc(c.paciente?.nombre)} · <span class="num">${esc(c.paciente?.telefono||"sin teléfono")}</span></b><small>${esc(c.motivoCancelacion||"Cancelada por el médico")}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn btn-sm" data-aviso-ok="${esc(c.id)}">Ya le avisé</button><button type="button" class="btn btn-sm btn-primary" data-reubicar="${esc(c.id)}">Reagendar</button></span></div>`).join("")}</div></section>`:""}
+  ${avisos.length?`<section class="panel avisos"><div class="panel-h"><h2>Pacientes por avisar</h2><span class="chip bad">${avisos.length} cambio${avisos.length>1?"s":""} del médico</span></div>
+    <div class="rows">${avisos.map(c=>filaAviso(c, false)).join("")}</div></section>`:""}
   <section class="panel"><div class="panel-h"><h2>Agenda de hoy</h2><button type="button" class="btn btn-sm" data-v="caja">${ICON.caja}Ir a caja</button></div>
     <div class="rows">${deHoy.length ? deHoy.map(fila).join("") : `<div class="empty"><b>Sin citas para hoy</b>Agenda una cita y aparecerá aquí.</div>`}</div></section>`;
 }

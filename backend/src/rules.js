@@ -39,6 +39,7 @@ function sanearDoctor(d) {
 async function reglaDoctores(u, previo, nuevo, id) {
   if (esAdmin(u)) {
     const d = sanearDoctor({ ...nuevo, id });
+    d.salaToken = previo?.salaToken || randHex(12);   // enlace de la sala de espera: no se adivina ni se cambia desde el cliente
     if (!d.nombre || d.nombre.length < 3) no("El nombre del médico es obligatorio.", 400);
     if (tam(d) > 9_000_000) no("El perfil es demasiado grande (fotos o certificados).", 413);
     return d;
@@ -57,20 +58,30 @@ async function reglaDoctores(u, previo, nuevo, id) {
 
 /* ---------------- citas ---------------- */
 const CAMPOS_MEDICO_CITA = ["estado", "motivoCancelacion", "canceladaPor", "cancelada", "avisoPendiente", "actualizado", "fecha", "hora"];
+/* Campos que solo cambia el servidor (consulta, ticket, avisos automáticos): una copia vieja no los pisa */
+const CAMPOS_SERVIDOR_CITA = ["usado", "enConsulta", "consulta", "consultaInicio", "folioTemporal", "aviso10", "token", "creado", "creadoPor"];
 async function reglaCitas(u, previo, nuevo, id) {
   let c;
   if (esAdmin(u) || esRecep(u)) {
     if (esRecep(u)) { if (previo) await exigirRecepcion(u, previo.doctorId); await exigirRecepcion(u, nuevo.doctorId); }
     c = { ...(previo || {}), ...nuevo, id };
+    for (const k of CAMPOS_SERVIDOR_CITA) { if (previo && k in previo) c[k] = previo[k]; else delete c[k]; }
+    // la receta solo pasa de "por enviar" a "enviada", nunca al revés
+    if (previo?.recetaPendiente) c.recetaPendiente = nuevo.recetaPendiente !== false; else delete c.recetaPendiente;
+    if (previo?.estado === "atendida") c.estado = "atendida";
+    else if (c.estado === "atendida" && esRecep(u)) no("Solo el médico marca una cita como atendida.");
     if (!previo) { c.token = randHex(8); c.creadoPor = u.usuario; c.creado = new Date().toISOString(); }
   } else {
     if (!previo || previo.doctorId !== u.doctorId) no("Esta cita no pertenece a tu consultorio.");
     const cambios = solo(nuevo, CAMPOS_MEDICO_CITA);
+    if (previo.estado === "atendida" && cambios.estado && cambios.estado !== "atendida") no("Esta cita ya fue atendida.", 409);
     if (cambios.estado && !["atendida", "cancelada", previo.estado].includes(cambios.estado)) no("No puedes cambiar la cita a ese estado.");
     if (previo.usado && (cambios.fecha || cambios.hora) && (cambios.fecha !== previo.fecha || cambios.hora !== previo.hora)) no("Esta cita ya pasó a consulta; no se puede cambiar de hora.");
     if (cambios.estado === "cancelada" && previo.estado !== "cancelada" && limpiar(cambios.motivoCancelacion, 200).length < 5) no("Escribe el motivo de la cancelación.", 400);
     c = { ...previo, ...cambios, id };
-    if (c.estado === "cancelada" && previo.estado !== "cancelada") { c.motivoCancelacion = limpiar(c.motivoCancelacion, 200); c.canceladaPor = u.usuario; c.cancelada = new Date().toISOString(); c.avisoPendiente = true; }
+    if (c.estado === "cancelada" && previo.estado !== "cancelada") { c.motivoCancelacion = limpiar(c.motivoCancelacion, 200); c.canceladaPor = u.usuario; c.cancelada = new Date().toISOString(); c.avisoPendiente = true; c.avisoTipo = "cancelada"; }
+    // el médico movió la hora: la recepción debe avisar al paciente y mandarle su ticket nuevo
+    else if (c.estado === "confirmada" && (c.fecha !== previo.fecha || c.hora !== previo.hora)) { c.avisoPendiente = true; c.avisoTipo = "cambio"; c.horaAnterior = `${previo.fecha} ${previo.hora}`; }
   }
   const doc = await docGet("doctores", c.doctorId);
   if (!doc) no("El médico de la cita no existe.", 400);
@@ -81,8 +92,17 @@ async function reglaCitas(u, previo, nuevo, id) {
   if (c.pacienteId) { const p = await docGet("pacientes", String(c.pacienteId)); if (!p || p.doctorId !== c.doctorId) delete c.pacienteId; }
   c.duracion = durCita(c, doc);
   if (!["confirmada", "atendida", "cancelada"].includes(c.estado)) c.estado = "confirmada";
-  // folio único
   const todas = await docsDe("citas", "doctorId", c.doctorId);
+  // límites del plan del médico (los mismos que muestra la app, ahora también en el servidor)
+  const plan = await docGet("planes", doc.plan), L = plan?.limites || {};
+  if (!previo) {
+    if (doc.estado === "pausada") no("La suscripción de este médico está pausada.", 409);
+    if (plan?.prueba) {
+      if (doc.pruebaHasta && doc.pruebaHasta < hoy()) no("La prueba gratis terminó. Elige un plan para seguir recibiendo citas.", 409);
+      if (L.citasMes && todas.filter(o => o.estado !== "cancelada" && (!doc.pruebaInicio || (o.creado || "") >= doc.pruebaInicio)).length >= L.citasMes) no(`Se alcanzó el límite de ${L.citasMes} citas de la prueba gratis.`, 409);
+    } else if (L.citasMes && todas.filter(o => o.estado !== "cancelada" && o.fecha.slice(0, 7) === c.fecha.slice(0, 7)).length >= L.citasMes) no(`El plan ${plan.nombre} incluye ${L.citasMes} citas al mes y ya se alcanzaron.`, 409);
+  } else if ((previo.fecha !== c.fecha || previo.hora !== c.hora) && L.reagendar === false) no(`Reagendar no está incluido en el plan ${plan?.nombre || "actual"}.`, 409);
+  // folio único
   if (!c.folio || (await docsDe("citas", "folio", c.folio)).some(o => o.id !== id)) {
     const d = new Date(); c.folio = `EC-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}-${aleatorio(5)}`;
   }
@@ -91,7 +111,7 @@ async function reglaCitas(u, previo, nuevo, id) {
   if (c.estado === "confirmada" && cambiaHorario) {
     const motivo = conflicto(doc, c.fecha, c.hora, todas, id, c.duracion);
     if (motivo) no(motivo, 409);
-    if (previo && (previo.fecha !== c.fecha || previo.hora !== c.hora)) c.token = randHex(8);   // reagendar invalida el ticket anterior
+    if (previo && (previo.fecha !== c.fecha || previo.hora !== c.hora)) { c.token = randHex(8); delete c.aviso10; delete c.folioTemporal; }   // reagendar invalida el ticket anterior y reinicia el recordatorio
   }
   if (!c.token) c.token = randHex(8);
   c.firma = firmar(c);
@@ -113,6 +133,7 @@ async function reglaPlanes(u, previo, nuevo, id) {
 /* ---------------- solicitudes de cambio de plan ---------------- */
 async function reglaSolicitudes(u, previo, nuevo, id) {
   if (esAdmin(u)) return { ...(previo || {}), ...nuevo, id };
+  if (esRecep(u)) no("Solo el médico puede solicitar un cambio de plan.");
   if (previo) no("Tu recepción revisará tu solicitud.");
   if (nuevo.doctorId !== u.doctorId) no("Solo puedes solicitar cambios para tu propio plan.");
   const plan = await docGet("planes", nuevo.a); if (!plan || plan.activo === false) no("Ese plan no está disponible.", 400);
@@ -123,6 +144,7 @@ async function reglaSolicitudes(u, previo, nuevo, id) {
 
 /* ---------------- mensajes ---------------- */
 async function reglaMensajes(u, previo, nuevo, id) {
+  if (esRecep(u)) no("Los mensajes con Assistant son del médico.");
   if (previo) {
     // un mensaje ya enviado solo cambia su marca de "leído" por quien lo recibe
     const m = { ...previo };
@@ -203,6 +225,6 @@ export const REGLAS = { doctores: reglaDoctores, citas: reglaCitas, planes: regl
 
 export function puedeBorrar(u, col, previo) {
   if (esAdmin(u)) return true;
-  if (col === "solicitudes" && previo?.doctorId === u.doctorId && previo.estado === "pendiente") return true;
+  if (col === "solicitudes" && u.rol === "medico" && previo?.doctorId === u.doctorId && previo.estado === "pendiente") return true;
   return false;
 }

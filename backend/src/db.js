@@ -65,23 +65,42 @@ export async function docGet(col, id) {
   const r = await q(`SELECT data FROM docs WHERE col=$1 AND id=$2`, [col, id]);
   return r.rows[0]?.data || null;
 }
+/* ¿A quién afecta un cambio? Al consultorio del documento; planes y configuración, a todos.
+   Así cada médico o secretaria solo recarga cuando cambia algo suyo. */
+export function alcanceDe(col, id, data) {
+  if (col === "doctores") return id;
+  if (col === "planes" || col === "config") return "*";
+  return data?.doctorId || data?.conv || "*";
+}
+/* Cada escritura deja una revisión nueva (_rev): si alguien guarda una copia vieja, el servidor lo detecta. */
+const nuevaRev = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export async function docPut(col, id, data) {
+  data._rev = nuevaRev();
   await q(`INSERT INTO docs (col,id,data,actualizado) VALUES ($1,$2,$3,now())
            ON CONFLICT (col,id) DO UPDATE SET data=EXCLUDED.data, actualizado=now()`, [col, id, data]);
-  await tocar();
+  await tocar(alcanceDe(col, id, data));
 }
-export async function docDel(col, id) {
+export async function docDel(col, id, data) {
   await q(`DELETE FROM docs WHERE col=$1 AND id=$2`, [col, id]);
-  await tocar();
+  await tocar(alcanceDe(col, id, data));
 }
 /* Versión global de los datos: el cliente la consulta para saber si recargar. */
-export async function tocar() {
-  await q(`INSERT INTO meta (clave,valor) VALUES ('version', $1)
-           ON CONFLICT (clave) DO UPDATE SET valor=EXCLUDED.valor`, [String(Date.now())]);
+export async function tocar(alcance) {
+  const v = String(Date.now());
+  if (alcance) await q(`INSERT INTO meta (clave,valor) VALUES ('version', $1), ($2, $1)
+           ON CONFLICT (clave) DO UPDATE SET valor=EXCLUDED.valor`, [v, "version:" + alcance]);
+  else await q(`INSERT INTO meta (clave,valor) VALUES ('version', $1)
+           ON CONFLICT (clave) DO UPDATE SET valor=EXCLUDED.valor`, [v]);
 }
-export async function version() {
-  const r = await q(`SELECT valor FROM meta WHERE clave='version'`);
-  return r.rows[0]?.valor || "0";
+/* Assistant ve la versión global; un médico o su secretaria, la de su consultorio más la general (planes). */
+export async function version(u) {
+  if (!u || u.rol === "admin") {
+    const r = await q(`SELECT valor FROM meta WHERE clave='version'`);
+    return r.rows[0]?.valor || "0";
+  }
+  const r = await q(`SELECT clave, valor FROM meta WHERE clave IN ('version:*', $1)`, ["version:" + u.doctorId]);
+  const v = k => r.rows.find(x => x.clave === k)?.valor || "0";
+  return `${v("version:*")}|${v("version:" + u.doctorId)}`;
 }
 export async function bitacora(usuario, accion, detalle = "") {
   await q(`INSERT INTO bitacora (usuario,accion,detalle) VALUES ($1,$2,$3)`,

@@ -13,7 +13,7 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { q, crearEsquema, docsDe, docGet, docPut, docDel, bitacora, version, tocar } from "./db.js";
+import { q, crearEsquema, docsDe, docGet, docPut, docDel, bitacora, version, tocar, alcanceDe } from "./db.js";
 import { REGLAS, puedeBorrar, Rechazo, tieneRecepcionPropia } from "./rules.js";
 import { PLAN_ADMINISTRACION } from "./seed.js";
 import { sembrar } from "./seed.js";
@@ -31,7 +31,7 @@ const app = express();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(helmet());
-app.use(cors({ origin: (o, cb) => cb(null, !o || ORIGENES.includes(o)), methods: ["GET", "POST", "PUT", "DELETE"], allowedHeaders: ["Content-Type", "Authorization"], maxAge: 600 }));
+app.use(cors({ origin: (o, cb) => cb(null, !o || ORIGENES.includes(o)), methods: ["GET", "POST", "PUT", "DELETE"], allowedHeaders: ["Content-Type", "Authorization"], exposedHeaders: ["X-Token"], maxAge: 600 }));
 app.use(express.json({ limit: "12mb" }));
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 const limiteLogin = rateLimit({ windowMs: 15 * 60_000, limit: 25, standardHeaders: true, legacyHeaders: false, message: { error: "Demasiados intentos. Espera unos minutos." } });
@@ -43,6 +43,19 @@ const envolver = fn => (req, res) => fn(req, res).catch(e => {
 const publico = u => ({ id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, nombre: u.nombre, debeCambiar: u.debe_cambiar });
 const firmarToken = u => jwt.sign({ sub: u.id, v: u.sesion_ver }, process.env.JWT_SECRET, { expiresIn: "8h" });
 
+/* ¿El consultorio sigue con acceso? (pausa, pago vencido, plan sin secretaria). Se revisa en cada
+   petición, no solo al entrar; el resultado se guarda 1 minuto y se borra cuando cambia un médico. */
+const cacheAcceso = new Map();
+async function bloqueoConsultorio(u) {
+  if (u.rol !== "medico" && u.rol !== "recepcion") return "";
+  const k = u.rol + ":" + u.doctor_id, c = cacheAcceso.get(k);
+  if (c && c.hasta > Date.now()) return c.motivo;
+  const doc = await docGet("doctores", u.doctor_id);
+  let motivo = !doc ? "Tu consultorio ya no está registrado en Assistant." : bloqueoPorPago(doc)?.texto || "";
+  if (!motivo && u.rol === "recepcion" && !(await tieneRecepcionPropia(u.doctor_id))) motivo = "Tu consultorio ya no tiene el plan Administración.";
+  cacheAcceso.set(k, { motivo, hasta: Date.now() + 60_000 });
+  return motivo;
+}
 async function auth(req, res, next) {
   try {
     const t = (req.headers.authorization || "").replace(/^Bearer /, "");
@@ -50,6 +63,10 @@ async function auth(req, res, next) {
     const r = await q(`SELECT * FROM usuarios WHERE id=$1`, [p.sub]);
     const u = r.rows[0];
     if (!u || !u.activo || u.sesion_ver !== p.v) return res.status(401).json({ error: "Tu sesión terminó. Vuelve a entrar." });
+    const motivo = await bloqueoConsultorio(u);
+    if (motivo) return res.status(401).json({ error: motivo, codigo: "bloqueo" });
+    // sesión deslizante: mientras se use, el token se renueva cada hora (la inactividad la controla la app)
+    if (Date.now() / 1000 - (p.iat || 0) > 3600) res.set("X-Token", firmarToken(u));
     req.u = { id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, debeCambiar: u.debe_cambiar };
     // con contraseña temporal solo se permite cambiarla
     if (u.debe_cambiar && !req.originalUrl.startsWith("/api/auth/")) return res.status(403).json({ error: "Primero cambia tu contraseña temporal." });
@@ -71,23 +88,23 @@ app.get("/api/salud", envolver(async (req, res) => { await q("SELECT 1"); res.js
 
 /* ---------------- autenticación ---------------- */
 const HASH_FALSO = bcrypt.hashSync("no-existe-" + randHex(8), 12);
+/* Intentos fallidos por equipo (IP) y usuario: quien se equivoca desde otro lugar no bloquea al dueño de la cuenta */
+const fallos = new Map();
 app.post("/api/auth/login", limiteLogin, envolver(async (req, res) => {
   const usuario = limpiar(req.body?.usuario, 32).toLowerCase(), password = String(req.body?.password || "").slice(0, 128);
   if (!usuario || !password) return res.status(400).json({ error: "Escribe tu usuario y contraseña." });
+  const llave = `${req.ip}|${usuario}`, f = fallos.get(llave);
+  if (f?.hasta > Date.now()) return res.status(423).json({ error: `Demasiados intentos desde este equipo. Intenta en ${Math.ceil((f.hasta - Date.now()) / 60000)} min.` });
   const u = (await q(`SELECT * FROM usuarios WHERE usuario=$1`, [usuario])).rows[0];
-  if (u?.bloqueo_hasta && new Date(u.bloqueo_hasta) > new Date()) {
-    const min = Math.ceil((new Date(u.bloqueo_hasta) - new Date()) / 60000);
-    return res.status(423).json({ error: `Cuenta bloqueada por intentos fallidos. Intenta en ${min} min.` });
-  }
   const ok = await bcrypt.compare(password, u?.hash || HASH_FALSO);   // mismo tiempo exista o no el usuario
   if (!u || !u.activo || !ok) {
-    if (u) {
-      const intentos = u.intentos + 1;
-      await q(`UPDATE usuarios SET intentos=$2, bloqueo_hasta=$3 WHERE id=$1`, [u.id, intentos >= 5 ? 0 : intentos, intentos >= 5 ? new Date(Date.now() + 5 * 60000) : null]);
-      await bitacora(usuario, "Intento de acceso fallido", intentos >= 5 ? "Cuenta bloqueada 5 min" : "");
-    } else await bitacora(usuario, "Intento de acceso fallido", "Usuario inexistente");
+    const n = (f?.hasta ? 0 : f?.n || 0) + 1;
+    if (fallos.size > 5000) fallos.clear();
+    fallos.set(llave, n >= 5 ? { n: 0, hasta: Date.now() + 5 * 60000 } : { n, hasta: 0 });
+    await bitacora(usuario, "Intento de acceso fallido", !u ? "Usuario inexistente" : n >= 5 ? `Equipo bloqueado 5 min (${req.ip})` : "");
     return res.status(401).json({ error: "Usuario o contraseña incorrectos." });
   }
+  fallos.delete(llave);
   if (u.rol === "recepcion" && !(await tieneRecepcionPropia(u.doctor_id))) {
     await bitacora(u.usuario, "Acceso negado", "El consultorio ya no tiene el plan Administración");
     return res.status(403).json({ error: "Tu consultorio ya no tiene el plan Administración. Pide al médico que lo renueve con Assistant." });
@@ -120,7 +137,7 @@ app.post("/api/auth/password", auth, envolver(async (req, res) => {
 }));
 
 /* ---------------- estado: todo lo que el usuario puede ver ---------------- */
-app.get("/api/version", auth, envolver(async (req, res) => res.json({ version: await version() })));
+app.get("/api/version", auth, envolver(async (req, res) => res.json({ version: await version(req.u) })));
 app.get("/api/estado", auth, envolver(async (req, res) => {
   const adm = req.u.rol === "admin", rec = req.u.rol === "recepcion", did = req.u.doctorId;
   const [doctores, citas, planes, solicitudes, mensajes, pacientes, cobros] = await Promise.all([
@@ -132,7 +149,7 @@ app.get("/api/estado", auth, envolver(async (req, res) => {
     adm ? docsDe("pacientes") : docsDe("pacientes", "doctorId", did),
     adm ? docsDe("cobros") : docsDe("cobros", "doctorId", did),
   ]);
-  const out = { version: await version(), doctores, citas, planes, solicitudes, mensajes, pacientes, cobros, config: rec ? [] : await docsDe("config"), usuarios: [], bitacora: [] };
+  const out = { version: await version(req.u), doctores, citas, planes, solicitudes, mensajes, pacientes, cobros, config: rec ? [] : await docsDe("config"), usuarios: [], bitacora: [] };
   if (adm) {
     out.usuarios = (await q(`SELECT id,usuario,rol,doctor_id,nombre,activo,debe_cambiar,ultimo_acceso,creado FROM usuarios ORDER BY usuario`)).rows
       .map(u => ({ id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, nombre: u.nombre, activo: u.activo, debeCambiar: u.debe_cambiar, ultimoAcceso: u.ultimo_acceso, creado: u.creado }));
@@ -142,12 +159,29 @@ app.get("/api/estado", auth, envolver(async (req, res) => {
 }));
 
 /* ---------------- escritura de documentos ---------------- */
+/* Escrituras en fila: las citas y cobros de un mismo consultorio se guardan de una en una, para que
+   dos personas no ocupen la misma hora ni cobren la misma cita al mismo tiempo. (Un solo servidor en Render.) */
+const filas = new Map();
+function enFila(llave, fn) {
+  const p = (filas.get(llave) || Promise.resolve()).then(fn, fn), fin = p.catch(() => {});
+  filas.set(llave, fin); fin.then(() => { if (filas.get(llave) === fin) filas.delete(llave); });
+  return p;
+}
+const CON_REVISION = ["doctores", "citas", "planes", "solicitudes", "pacientes"];
 app.put("/api/docs/:col/:id", auth, envolver(async (req, res) => {
   const { col, id } = req.params;
   if (!COLECCIONES.includes(col) || !/^[A-Za-z0-9_-]{3,40}$/.test(id)) return res.status(404).json({ error: "No encontrado." });
-  const previo = await docGet(col, id);
-  const data = await REGLAS[col](req.u, previo, req.body?.data || {}, id);
-  await docPut(col, id, data);
+  const cuerpo = req.body?.data || {};
+  const llave = col === "citas" || col === "cobros" ? `${col}:${String(cuerpo.doctorId || id)}` : `${col}:${id}`;
+  const { previo, data } = await enFila(llave, async () => {
+    const previo = await docGet(col, id);
+    // control de versión: si alguien más guardó después de que se abrió esta copia, no se pisa su cambio
+    if (previo?._rev && CON_REVISION.includes(col) && cuerpo._rev !== previo._rev) throw new Rechazo("Alguien más cambió esta información mientras la editabas. Ya se actualizó en pantalla: revisa y vuelve a intentarlo.", 409);
+    const data = await REGLAS[col](req.u, previo, cuerpo, id);
+    await docPut(col, id, data);
+    return { previo, data };
+  });
+  if (col === "doctores") cacheAcceso.clear();
   res.json({ data });
   // avisos push (después de responder, sin hacer esperar al usuario)
   if (!previo && col === "mensajes") {
@@ -156,6 +190,7 @@ app.put("/api/docs/:col/:id", auth, envolver(async (req, res) => {
     enviarPush(data.de === "admin" ? { doctorId: data.conv } : { rol: "admin" }, aviso);
   }
   if (!previo && col === "citas") enviarPush({ doctorId: data.doctorId }, { titulo: "Nueva cita agendada", texto: `${data.paciente?.nombre} · ${data.fecha.split("-").reverse().join("/")} ${hora12(data.hora)}`, vista: "agenda", etiqueta: "cita-" + id });
+  if (previo && col === "citas" && req.u.rol === "medico" && data.avisoTipo === "cambio" && (previo.fecha !== data.fecha || previo.hora !== data.hora)) enviarPush(await destinoRecepcion(data.doctorId), { titulo: "El médico cambió la hora de una cita", texto: `${data.paciente?.nombre} · ahora ${data.fecha.split("-").reverse().join("/")} ${hora12(data.hora)}. Avísale y mándale su ticket nuevo.`, vista: "panel" });
   if (previo && col === "citas" && previo.estado !== "cancelada" && data.estado === "cancelada" && req.u.rol === "medico") enviarPush(await destinoRecepcion(data.doctorId), { titulo: "Cita cancelada por el médico", texto: `${data.paciente?.nombre} · motivo: ${data.motivoCancelacion}`, vista: "panel" });
   if (!previo && col === "solicitudes") enviarPush({ rol: "admin" }, { titulo: "Solicitud de cambio de plan", texto: "Un médico quiere cambiar de plan.", vista: "planes" });
 }));
@@ -167,13 +202,25 @@ app.delete("/api/docs/:col/:id", auth, envolver(async (req, res) => {
   if (col === "doctores") {
     const futuras = (await docsDe("citas", "doctorId", id)).filter(c => c.estado === "confirmada" && c.fecha >= new Date().toISOString().slice(0, 10));
     if (futuras.length) return res.status(409).json({ error: `Tiene ${futuras.length} citas próximas. Cancélalas o reagéndalas primero.` });
+    // se borra todo lo del consultorio para no dejar datos sueltos: cuentas, avisos push, citas, pacientes, cobros y mensajes
+    const cuentas = (await q(`SELECT id FROM usuarios WHERE doctor_id=$1`, [id])).rows.map(x => x.id);
+    if (cuentas.length) await q(`DELETE FROM push_subs WHERE usuario_id = ANY($1)`, [cuentas]);
     await q(`DELETE FROM usuarios WHERE doctor_id=$1`, [id]);
+    const r1 = await q(`DELETE FROM docs WHERE col IN ('citas','pacientes','cobros','solicitudes') AND data->>'doctorId'=$1`, [id]);
+    const r2 = await q(`DELETE FROM docs WHERE col='mensajes' AND data->>'conv'=$1`, [id]);
+    await bitacora(req.u.usuario, "Médico eliminado con su historial", `${previo.nombre} · ${cuentas.length} cuentas · ${r1.rowCount + r2.rowCount} registros`);
+    cacheAcceso.clear();
   }
-  await docDel(col, id);
+  await docDel(col, id, previo);
   res.json({ ok: true });
 }));
-app.post("/api/bitacora", auth, envolver(async (req, res) => {
-  await bitacora(req.u.usuario, limpiar(req.body?.accion, 120), limpiar(req.body?.detalle, 300));
+/* La app anota acciones del usuario, pero no puede hacerse pasar por eventos que solo registra el servidor */
+const ACCIONES_SERVIDOR = /^(inicio de sesi|intento de acceso|acceso |cambio de contrase|contrase.a restablecida|cuenta de m.dico creada|verificaci.n de ticket|folio temporal|paciente pas. a consulta|consulta finalizada|datos de prueba|m.dico eliminado con)/i;
+const limiteBitacora = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false, keyGenerator: req => req.headers.authorization || req.ip });
+app.post("/api/bitacora", limiteBitacora, auth, envolver(async (req, res) => {
+  const accion = limpiar(req.body?.accion, 120);
+  if (!accion || ACCIONES_SERVIDOR.test(accion)) return res.status(400).json({ error: "Acción no válida." });
+  await bitacora(req.u.usuario, accion, limpiar(req.body?.detalle, 300));
   res.json({ ok: true });
 }));
 
@@ -283,8 +330,9 @@ app.post("/api/citas/:id/folio-temporal", auth, envolver(async (req, res) => {
 
 /* ---------------- sala de espera pública (sin login) ---------------- */
 const limiteSala = rateLimit({ windowMs: 60_000, limit: 40, standardHeaders: true, legacyHeaders: false });
-app.get("/api/sala/:doctorId", limiteSala, envolver(async (req, res) => {
-  const doc = await docGet("doctores", String(req.params.doctorId).slice(0, 40));
+app.get("/api/sala/:clave", limiteSala, envolver(async (req, res) => {
+  const clave = String(req.params.clave).slice(0, 40);
+  const doc = /^[a-f0-9]{24}$/.test(clave) ? (await docsDe("doctores", "salaToken", clave))[0] : null;   // solo con el código del enlace, no con el id del médico
   if (!doc) return res.status(404).json({ error: "Sala no encontrada." });
   const citas = (await docsDe("citas", "doctorId", doc.id)).filter(c => c.fecha === hoy()).sort((a, b) => a.hora.localeCompare(b.hora));
   const ini = n => String(n || "").split(/\s+/).filter(Boolean).slice(0, 3).map(x => x[0].toUpperCase() + ".").join("");
@@ -304,6 +352,7 @@ await crearEsquema();
 if (!(await q(`SELECT 1 FROM usuarios LIMIT 1`)).rowCount) { console.log("Base vacía: cargando datos de prueba"); await sembrar(); }
 if (!(await docGet("config", "general"))) await docPut("config", "general", { id: "general", banco: { banco: "BBVA México", titular: "Assistant Servicios de Recepción, S.A.S. de C.V.", clabe: "012180001234567891", cuenta: "0123456789", tarjeta: "4152 3138 0000 0000", concepto: "Mensualidad y tu nombre" } });
 if (!(await docGet("planes", PLAN_ADMINISTRACION.id))) await docPut("planes", PLAN_ADMINISTRACION.id, PLAN_ADMINISTRACION);
+for (const d of await docsDe("doctores")) if (!d.salaToken) await docPut("doctores", d.id, { ...d, salaToken: randHex(12) });
 await iniciarPush();
 iniciarAvisos();
 app.listen(PUERTO, () => console.log(`Enlace Clínico API en el puerto ${PUERTO}`));
