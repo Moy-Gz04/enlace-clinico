@@ -2159,6 +2159,7 @@ function mostrarCredenciales(box, usuario, pass){
    ===================================================================== */
 const normal = s => String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").trim().toLowerCase().replace(/\s+/g," ");
 const cobroDe = citaId => (d().cobros||[]).find(o=>o.citaId===citaId && !o.anulado);
+const horaDe = iso => { const t=new Date(iso); return h12(`${pad(t.getHours())}:${pad(t.getMinutes())}`); };
 const METODO_TXT = { efectivo:"Efectivo", tarjeta:"Tarjeta", transferencia:"Transferencia" };
 function edadDe(p){
   if(!p?.nacimiento) return "";
@@ -2314,7 +2315,7 @@ function vistaCaja(){
     <div class="rows">${pend.map(c=>`<div class="row" style="cursor:default;grid-template-columns:76px minmax(0,1fr) auto"><span class="when"><b class="num">${esc(h12(c.hora))}</b><small>Atendida</small></span><span class="who"><b>${esc(c.paciente?.nombre)}</b><small>${esc(c.paciente?.motivo||"Consulta")}</small></span>${rec?`<button type="button" class="btn btn-sm btn-primary" data-cobrar="${esc(c.id)}">Cobrar ${me.costoConsulta?dinero(me.costoConsulta):""}</button>`:'<span class="chip warn">Pendiente</span>'}</div>`).join("")}</div></section>`:""}
   <section class="panel"><div class="panel-h"><h2>Movimientos</h2></div>
     <div class="rows">${del.length ? del.map(o=>`<div class="row" style="cursor:default;grid-template-columns:76px minmax(0,1fr) auto">
-      <span class="when"><b class="num">${esc(new Date(o.fecha).toLocaleTimeString("es-MX",{hour:"numeric",minute:"2-digit"}))}</b><small>@${esc(o.cobradoPor||"")}</small></span>
+      <span class="when"><b class="num">${esc(horaDe(o.fecha))}</b><small>@${esc(o.cobradoPor||"")}</small></span>
       <span class="who"><b>${esc(o.paciente)} · <span class="num">${dinero(o.monto)}</span></b><small>${esc(o.concepto)} · ${esc(METODO_TXT[o.metodo]||o.metodo)}${o.referencia?` · ref. ${esc(o.referencia)}`:""}${o.anulado?` · anulado: ${esc(o.motivoAnulacion||"")}`:""}</small></span>
       <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${o.anulado?'<span class="chip bad">Anulado</span>':`<button type="button" class="btn btn-sm" data-recibo="${esc(o.id)}">${ICON.pdf}Recibo</button>${rec?`<button type="button" class="btn btn-sm" data-anular="${esc(o.id)}">Anular</button>`:""}`}</span></div>`).join("")
       : `<div class="empty"><b>Sin movimientos este día</b>${rec?"Registra el pago de cada consulta al terminar.":"Aún no hay cobros registrados."}</div>`}</div></section>`;
