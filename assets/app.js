@@ -25,6 +25,8 @@ const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const pad = n => String(n).padStart(2,"0");
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const fromYmd = s => { const [y,m,d] = String(s).split("-").map(Number); return new Date(y,m-1,d); };
+/* iPhone: sin zoom con dos dedos (Safari ignora user-scalable) */
+["gesturestart","gesturechange"].forEach(t=>document.addEventListener(t, e=>e.preventDefault(), {passive:false}));
 const hoy = () => ymd(new Date());
 const addDays = (s,n) => { const d = fromYmd(s); d.setDate(d.getDate()+n); return ymd(d); };
 const addMonths = (s,n) => { const d = fromYmd(s); d.setMonth(d.getMonth()+n); return ymd(d); };
@@ -799,7 +801,7 @@ function vistaVerificar(){
   <div class="head verification-head"><div><span class="eyebrow">Control de acceso · Recepción</span><h1>Verificar ticket</h1></div><span class="verification-seal">${ICON.verificar}Validación de tickets</span></div>
   <section class="verification-workspace" aria-label="Métodos de verificación">
     <div class="verification-reader">
-      <div class="verification-section-title"><span class="verification-icon">${ICON.camara}</span><div><h2>Escanea el ticket</h2><p>Desde el celular o una copia impresa.</p></div></div>
+      <div class="verification-section-title"><span class="verification-icon">${ICON.camara}</span><div><h2>Escanea el ticket</h2></div></div>
       <div class="verification-viewfinder">
         <div class="verification-idle" aria-hidden="true">
           <div class="verification-target"><svg viewBox="0 0 96 96" fill="none"><g stroke="currentColor" stroke-width="5"><rect x="15" y="15" width="23" height="23" rx="3"/><rect x="58" y="15" width="23" height="23" rx="3"/><rect x="15" y="58" width="23" height="23" rx="3"/><path d="M58 56v12h12V56h11M58 81h12m11-10v10M48 15v8m0 23v11M15 48h14m8 0h7"/></g><path d="M24 24h5v5h-5zm43 0h5v5h-5zM24 67h5v5h-5z" fill="currentColor"/></svg></div>
@@ -923,7 +925,7 @@ function vistaPlanesMedico(me){
   const ultima = d().solicitudes.filter(o=>o.doctorId===me.id && o.estado!=="pendiente").sort((a,b)=>b.resuelta?.localeCompare(a.resuelta||"")||0)[0];
   const L = actual.limites||{}; const uso = actual.prueba ? citasDePrueba(me) : citasDelMes(me.id);
   return `
-  <div class="head"><div><h1>Mi plan</h1><p>Tu plan actual, lo que incluye y los demás planes disponibles.</p></div></div>
+  <div class="head"><div><h1>Mi plan</h1></div></div>
   <section class="panel panel-b miplan">
     <div class="miplan-izq">
       <span class="chip ${estadoSuscripcion(me).cls}">${esc(estadoSuscripcion(me).txt)}</span>
@@ -1024,7 +1026,7 @@ function vistaMedico(me){
   const prox = mias.filter(c=>c.fecha>=t && c.estado==="confirmada").sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
   const deHoy = mias.filter(c=>c.fecha===t);
   return `
-  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Hola, ${esc(me.nombre)}</h1><p>Estas son las citas que tu recepción agendó para ti.</p></div><button type="button" class="btn" data-sala="${esc(me.id)}">${ICON.sala}Sala de espera</button></div>
+  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Hola, ${esc(me.nombre)}</h1></div><button type="button" class="btn" data-sala="${esc(me.id)}">${ICON.sala}Sala de espera</button></div>
   <div class="kpis">
     <div class="panel kpi"><span>Hoy</span><b class="num">${deHoy.length}</b><small>${deHoy.filter(c=>c.estado==="atendida").length} atendidas</small></div>
     <div class="panel kpi"><span>Esta semana</span><b class="num">${prox.filter(c=>c.fecha<=addDays(t,7)).length}</b><small>confirmadas</small></div>
@@ -1250,7 +1252,17 @@ function citaCreada(c){
   setTimeout(()=>$("#okIr")?.focus(),60);
 }
 function pedirSalida(){
-  confirmar("Cerrar sesión", "¿Seguro que quieres salir? Tendrás que volver a escribir tu usuario y contraseña.", ()=>cerrarSesion(), false);
+  const doc = miDoctor(), nombre = doc?.nombre || S.usuario?.nombre || "Recepción";
+  capa(`<div class="modal flotante modal-salida" role="alertdialog" aria-modal="true" aria-labelledby="slT" aria-describedby="slD">
+    <div class="salida-b">
+      <span class="salida-ico" aria-hidden="true">${ICON.salir}</span>
+      <h2 id="slT">¿Cerrar sesión?</h2>
+      <p id="slD">Tendrás que volver a escribir tu usuario y contraseña para entrar.</p>
+      <div class="salida-cuenta">${doc?avatarDe(doc):`<span class="avatar" style="--c:#10242A">${esc(iniciales(nombre||S.usuario?.usuario))}</span>`}<span><b>${esc(nombre)}</b><small>@${esc(S.usuario?.usuario||"")}</small></span></div>
+    </div>
+    <div class="salida-f"><button type="button" class="btn btn-danger" id="slOk">${ICON.salir}Cerrar sesión</button><button type="button" class="btn" data-cerrar>Cancelar</button></div>
+  </div>`);
+  $("#slOk").addEventListener("click",()=>{ cerrarCapa(); cerrarSesion(); });
 }
 function ventanaPago(dt){
   capa(`<div class="modal flotante pago" role="alertdialog" aria-modal="true" aria-labelledby="pgT" style="width:min(520px,100%)">
@@ -1385,7 +1397,7 @@ function vistaMensajes(){
   }
   const me = miDoctor(); marcarLeidos(me.id);
   return `
-  <div class="head"><div><h1>Mensajes</h1><p>Tu canal directo con la recepción.</p></div></div>
+  <div class="head"><div><h1>Mensajes</h1></div></div>
   <section class="chat panel solo con-hilo">${panelHilo(me.id, null)}</section>`;
 }
 function panelHilo(conv, doc){
@@ -1480,7 +1492,7 @@ function vistaPerfil(x, propio){
   const certs = x.certificados||[];
   const pr = planDe(x);
   return `
-  <div class="head"><div><h1>${propio?"Mi perfil profesional":"Perfil del médico"}</h1><p>${propio?"Así te ve tu recepción y la ficha que se comparte con tus pacientes.":"Vista completa para compartir con el paciente."}</p></div>
+  <div class="head"><div><h1>${propio?"Mi perfil profesional":"Perfil del médico"}</h1></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${!propio?`<button type="button" class="btn" data-v="${esRecep()?"agendar":"medicos"}">${esRecep()?"Volver a agendar":"Volver a médicos"}</button>`:""}<button type="button" class="btn" data-ficha="png" data-doc="${esc(x.id)}">${ICON.png}Ficha en imagen</button><button type="button" class="btn btn-primary" data-ficha="pdf" data-doc="${esc(x.id)}">${ICON.pdf}Ficha en PDF</button></div></div>
   <article class="perfil panel" id="fichaPerfil">
     <div class="perfil-banner" ${x.banner?`style="background-image:url('${esc(x.banner)}')"`:`style="--c:${esc(x.color)}"`}>
@@ -1670,7 +1682,7 @@ function seccionDisponibilidad(me){
   const bloq = (me.bloqueos||[]).filter(bq=>bq.fecha>=hoy()).sort((a,b)=>(a.fecha+a.desde).localeCompare(b.fecha+b.desde));
   return `
   <section class="panel panel-b disp schedule-layout">
-    <div class="schedule-intro"><h2>Disponibilidad de consulta</h2><p class="note">Define la semana habitual y registra las excepciones.</p></div>
+    <div class="schedule-intro"><h2>Disponibilidad de consulta</h2></div>
     <form id="fHor" class="disp-bloque" novalidate>
       <b>Semana habitual</b>
       <p class="note" style="margin:-6px 0 0">Activa cada día y ajusta su horario.</p>
@@ -1748,7 +1760,7 @@ function enlazarDisponibilidad(){
 function vistaCuenta(me){
   const e = estadoSuscripcion(me);
   return `
-  <div class="head"><div><h1>Mi cuenta</h1><p>Tu disponibilidad, tus datos de consultorio, tu plan y tu contraseña.</p></div></div>
+  <div class="head"><div><h1>Mi cuenta</h1></div></div>
   ${seccionDisponibilidad(me)}
   <div class="two">
     <section class="panel panel-b" style="display:flex;flex-direction:column;gap:14px">
@@ -2543,7 +2555,7 @@ function vistaPacientes(){
   l.sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
   const ver = l.slice(0,40);
   return `
-  <div class="head"><div><div class="eyebrow">Expediente</div><h1>Pacientes</h1><p>Datos, antecedentes, citas, consultas y pagos de cada paciente del consultorio.</p></div>
+  <div class="head"><div><div class="eyebrow">Expediente</div><h1>Pacientes</h1></div>
     ${esRecep()?`<button type="button" class="btn btn-primary" data-pac-nuevo>${ICON.mas}Nuevo paciente</button>`:""}</div>
   <div class="bar"><input class="input" id="pq" type="search" maxlength="60" placeholder="Buscar por nombre, teléfono o correo" value="${esc(S.pacBusca||"")}" aria-label="Buscar paciente"><span class="chip neu">${pacientesDe(me.id).length} pacientes</span></div>
   ${ver.length ? `<section aria-label="Expedientes de pacientes"><div class="patient-directory">${ver.map(p=>{ const cs=citasDePaciente(p), ult=cs.find(c=>c.estado==="atendida"), sig=cs.filter(c=>c.estado==="confirmada" && c.fecha>=hoy()).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora))[0]; const e=edadDe(p);
@@ -2622,7 +2634,7 @@ function vistaCaja(){
   const pend = d().citas.filter(c=>c.fecha===dia && c.estado==="atendida" && !cobroDe(c.id)).sort((a,b)=>a.hora.localeCompare(b.hora));
   const rec = esRecep();
   return `
-  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(dia))}</div><h1>Caja</h1><p>${rec?"Registra cada pago del consultorio y haz el corte al cerrar el día.":"Lo que la recepción cobró en tu consultorio."}</p></div>
+  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(dia))}</div><h1>Caja</h1></div>
     <span style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="input" id="cajaDia" type="date" value="${esc(dia)}" max="${hoy()}" aria-label="Día" style="width:auto"><button type="button" class="btn" data-corte>${ICON.pdf}Corte de caja</button>${rec?`<button type="button" class="btn btn-primary" data-cobro-nuevo>${ICON.mas}Registrar cobro</button>`:""}</span></div>
   <div class="kpis">
     <div class="panel kpi"><span>Total del día</span><b class="num">${dinero(suma(val))}</b><small>${val.length} cobro${val.length===1?"":"s"}${del.length>val.length?` · ${del.length-val.length} anulado${del.length-val.length>1?"s":""}`:""}</small></div>
@@ -2737,11 +2749,11 @@ function pdfCorte(dia){
 
 /* ----- horario y cuenta de la secretaria ----- */
 function vistaHorarioRecep(me){
-  return `<div class="head"><div><div class="eyebrow">Configuración de agenda</div><h1>Horario del médico</h1><p>${esc(me.nombre)} · Horarios, bloqueos y ausencias.</p></div></div>${seccionDisponibilidad(me)}`;
+  return `<div class="head"><div><div class="eyebrow">Configuración de agenda</div><h1>Horario del médico</h1><p>${esc(me.nombre)}</p></div></div>${seccionDisponibilidad(me)}`;
 }
 function vistaCuentaRecep(me){
   return `
-  <div class="head"><div><div class="eyebrow">Perfil y seguridad</div><h1>Mi cuenta</h1><p>Tu acceso y la información del consultorio.</p></div></div>
+  <div class="head"><div><div class="eyebrow">Perfil y seguridad</div><h1>Mi cuenta</h1></div></div>
   <div class="two reception-account">
     <section class="panel panel-b account-profile">
       <div class="account-identity"><span class="patient-avatar">${esc(iniciales(S.usuario.nombre||S.usuario.usuario))}</span><div><span class="eyebrow">Recepción</span><h2>${esc(S.usuario.nombre||S.usuario.usuario)}</h2><p>@${esc(S.usuario.usuario)}</p></div></div>
