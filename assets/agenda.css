@@ -242,3 +242,24 @@ button.banner-cita:hover{border-color:var(--c);transform:translateY(-2px)}
 .ag-ahora{z-index:0;border-top:2px solid #ff3b3b;box-shadow:0 0 6px 1px rgba(255,59,59,.85),0 0 16px 2px rgba(255,59,59,.45)}
 .ag-ahora::before{background:#ff3b3b;width:8px;height:8px;left:-5px;top:-5px;box-shadow:0 0 8px 2px rgba(255,59,59,.9)}
 .ag-ahora span{color:#ff5a5a;text-shadow:0 0 8px rgba(255,59,59,.6);z-index:2}
+
+/* ── v3: luz discreta y citas translúcidas (se ve el logo detrás) ── */
+.ag-cita,.ag-cita.ahora,.ag-cita.pasada,.ag-cita:hover{
+  background:color-mix(in srgb,var(--ink) 3%,transparent);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.ag-cita{border-color:color-mix(in srgb,var(--c) 30%,var(--line));
+  box-shadow:0 0 10px -4px var(--luz),inset 0 1px 0 color-mix(in srgb,var(--ink) 5%,transparent)}
+.ag-cita.conf{--luz:color-mix(in srgb,var(--accent) 30%,transparent)}
+.ag-cita.ahora{--luz:color-mix(in srgb,var(--warn) 35%,transparent)}
+.ag-cita.hecha{--luz:color-mix(in srgb,var(--ok) 25%,transparent)}
+.ag-cita.pasada{border-color:color-mix(in srgb,var(--line) 70%,transparent)}
+.ag-cita:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);border-color:color-mix(in srgb,var(--c) 50%,var(--line));box-shadow:0 0 12px -4px var(--luz)}
+.ag-cita.conf .ag-txt b{font-weight:600}
+@media (prefers-reduced-motion:no-preference){
+  @keyframes ag-respira{50%{box-shadow:0 0 14px -3px var(--luz)}}
+}
+.agenda-dia::before{opacity:.05}
+:root[data-theme="light"] .agenda-dia::before{opacity:.055}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .agenda-dia::before{opacity:.055}}
+/* LED más suave */
+.ag-ahora{border-top-width:1.5px;box-shadow:0 0 5px rgba(255,59,59,.6),0 0 12px rgba(255,59,59,.25)}
