@@ -923,7 +923,7 @@ function vistaPlanesAdmin(){
 }
 /* ================= reportes del médico (plan Profesional en adelante) ================= */
 let mesReporte = null;
-const conReportes = me => { const p = planDe(me), pro = planPorId("profesional"); return !p.prueba && !!pro && (p.precio||0) >= (pro.precio||0); };
+const conReportes = me => !!planDe(me)?.limites?.reportes;   // lo decide el plan (Profesional, Clínica y Administración)
 function datosAsistencia(me, mes){
   const t = hoy(), l = d().citas.filter(c=>c.doctorId===me.id && c.fecha.slice(0,7)===mes && c.fecha<=t);
   const atendidas = l.filter(c=>c.estado==="atendida"), canceladas = l.filter(c=>c.estado==="cancelada");
