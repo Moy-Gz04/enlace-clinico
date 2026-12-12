@@ -51,3 +51,20 @@
   #ec-mascot .ecm-zzz span:nth-child(2){transform:translate(10px,-16px)}
   #ec-mascot .ecm-zzz span:nth-child(3){transform:translate(20px,-32px)}
 }
+
+/* ===== ayuda: botones de acción, señal y contador ===== */
+#ec-mascot .ecm-panel{width:300px}
+#ec-mascot .ecm-message{font-size:13.5px;line-height:1.5}
+#ec-mascot .ecm-options button{font-weight:600;line-height:1.25;min-height:38px}
+#ec-mascot .ecm-options .mia-mas{grid-column:1/-1;background:none;border-style:dashed}
+#ec-mascot .ecm-options.mia-acciones{grid-template-columns:1fr}
+#ec-mascot .ecm-options .mia-pri{background:var(--accent,#0E8A5F);border-color:var(--accent,#0E8A5F);color:var(--accent-ink,#fff)}
+#ec-mascot .ecm-options .mia-pri:hover{color:var(--accent-ink,#fff);filter:brightness(1.08)}
+#ec-mascot .ecm-options .mia-volver{background:none;border-color:transparent;color:var(--ink-2,#63716b)}
+.mia-badge{position:absolute;top:4px;left:6px;z-index:5;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#e5484d;color:#fff;font:700 12px/22px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--bg,#fff),0 4px 10px rgba(229,72,77,.4);animation:miaLatido 2.4s ease-in-out infinite}
+.mia-badge[hidden]{display:none}
+@keyframes miaLatido{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+/* lo que MiniAssistant señala */
+.mia-senal{position:relative;z-index:30;outline:3px solid var(--accent,#0E8A5F)!important;outline-offset:4px;border-radius:12px;animation:miaSenal 1s ease-in-out 4}
+@keyframes miaSenal{0%,100%{outline-offset:4px;box-shadow:0 0 0 0 color-mix(in srgb,var(--accent,#0E8A5F) 45%,transparent)}50%{outline-offset:8px;box-shadow:0 0 0 12px color-mix(in srgb,var(--accent,#0E8A5F) 0%,transparent)}}
+@media (prefers-reduced-motion:reduce){.mia-badge,.mia-senal{animation:none}}
