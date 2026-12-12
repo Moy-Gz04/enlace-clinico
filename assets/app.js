@@ -1194,7 +1194,7 @@ function carruselMedico(me, mias, resumen=""){
   setTimeout(()=>{ altoCarrusel(); ajustarAgenda(); }, 0);
   return `<div class="carrusel" data-slide="${slideMedico}">
     <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas"><div class="car-seg" style="--i:${slideMedico}">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${i===1?'<span>Historial<span class="tab-larga"> de consultas</span></span>':t}${n!==""?` <span class="car-num num">${n}</span>`:""}</button>`).join("")}</div>${resumen?`<p class="med-resumen">${resumen}</p>`:""}<button type="button" class="btn car-sala" data-sala="${esc(me.id)}" aria-label="Sala de espera" title="Sala de espera">${ICON.sala}<span class="tab-larga">Sala de espera</span></button></div>
-    <div class="car-ventana"><div class="car-pista" style="transform:translateX(-${slideMedico*100}%)">
+    <div class="car-ventana"><div class="car-pista" style="transform:translateX(calc(-${slideMedico*100}% - ${slideMedico*48}px))">
       <div class="car-slide" ${slideMedico!==0?"inert":""}>${agendaDiaria(me, mias)}</div>
       ${historialConsultas(me).map((h,i)=>`<div class="car-slide" ${slideMedico!==i+1?"inert":""}>${h}</div>`).join("")}
     </div></div></div>`;
@@ -1209,7 +1209,7 @@ function ajustarAgenda(){
 }
 let agResize; addEventListener("resize", ()=>{ clearTimeout(agResize); agResize = setTimeout(()=>{ if($(".ag-grid")) render(); }, 200); });
 const irSlide = i => { slideMedico = Math.max(0, Math.min(2, i)); const c = $(".carrusel"); if(!c) return;
-  c.querySelector(".car-pista").style.transform = `translateX(-${slideMedico*100}%)`;
+  c.querySelector(".car-pista").style.transform = `translateX(calc(-${slideMedico*100}% - ${slideMedico*48}px))`;
   c.querySelectorAll(".car-tab").forEach((b,k)=>b.setAttribute("aria-selected", String(k===slideMedico)));
   c.querySelectorAll(".car-slide").forEach((s,k)=>s.toggleAttribute("inert", k!==slideMedico)); altoCarrusel(); };
 // la ventana mide lo que la sección visible, así no queda espacio vacío abajo
