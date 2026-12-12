@@ -1127,7 +1127,6 @@ function vistaMedico(me){
       <span class="med-dato"><small>Semana</small><b class="num">${prox.filter(c=>c.fecha<=addDays(t,7)).length}</b><em>confirmadas</em></span>
       <span class="med-dato"><small>Próxima</small><b class="num">${sig?esc(h12(sig.hora)):"—"}</b><em>${sig?esc(sig.paciente?.nombre):"sin pendientes"}</em></span>
     </div>
-    <button type="button" class="btn" data-sala="${esc(me.id)}" title="${esc(me.consultorio||"")}">${ICON.sala}Sala de espera</button>
   </div>
   ${avisoPlan(me)}
   ${carruselMedico(me, mias)}`;
@@ -1186,7 +1185,7 @@ function carruselMedico(me, mias){
   const tabs = [["Agenda",""],["Historial de consultas",hechas],["Canceladas",canc]];
   setTimeout(altoCarrusel, 0);
   return `<div class="carrusel" data-slide="${slideMedico}">
-    <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${t}${n!==""?` <span class="chip ${i===2?"bad":"neu"}">${n}</span>`:""}</button>`).join("")}</div>
+    <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${t}${n!==""?` <span class="chip ${i===2?"bad":"neu"}">${n}</span>`:""}</button>`).join("")}<button type="button" class="btn car-sala" data-sala="${esc(me.id)}">${ICON.sala}Sala de espera</button></div>
     <div class="car-ventana"><div class="car-pista" style="transform:translateX(-${slideMedico*100}%)">
       <div class="car-slide" ${slideMedico!==0?"inert":""}>${agendaDiaria(me, mias)}</div>
       ${historialConsultas(me).map((h,i)=>`<div class="car-slide" ${slideMedico!==i+1?"inert":""}>${h}</div>`).join("")}

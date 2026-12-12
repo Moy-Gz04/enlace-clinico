@@ -36,7 +36,9 @@ button.banner-cita:hover{border-color:var(--c);transform:translateY(-2px)}
 .bc-pie{font-size:12px;color:var(--ink-3)}
 
 /* encabezado compacto de Mis citas: saludo, datos del día y sala en una sola franja */
-.med-top{display:flex;align-items:center;gap:16px;margin-bottom:14px;flex-wrap:wrap;padding-right:140px}
+.med-top{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;padding-right:120px}
+.car-sala{margin-left:auto}
+@media (max-width:1180px){ .med-dato em{display:none} }
 @media (max-width:900px){ .med-top{padding-right:0} }
 .med-hola{display:flex;flex-direction:column;min-width:0;margin-right:auto}
 .med-hola h1{margin:0;font-size:clamp(20px,2.2vw,26px);line-height:1.15}
