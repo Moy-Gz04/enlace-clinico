@@ -1152,14 +1152,17 @@ function toastAvisoPlan(){ const me = miDoctor(); if(avisoPlanMostrado || !me) r
 /* Agenda del día por horas: cada cita ocupa su bloque según hora y duración */
 let diaAgenda = null;
 let AG_PX = 100; // alto de una hora; se ajusta para que el día quepa en la pantalla
+let agSobra = 330, agRemedida = false; // alto de todo lo que no es la cuadrícula (se mide tras pintar)
 function agendaDiaria(me, mias){
   const t = hoy(), f = diaAgenda || t;
   const l = mias.filter(c=>c.fecha===f).sort((a,b)=>a.hora.localeCompare(b.hora));
   const h = me.horario || {}, trabaja = (h.dias||[]).includes(new Date(f+"T12:00").getDay());
+  // con citas: solo de la primera a la última; sin citas: el horario del médico
   let ini = trabaja && h.inicio ? Math.floor(minutos(h.inicio)/60) : 8, fin = trabaja && h.fin ? Math.ceil(minutos(h.fin)/60) : 18;
-  l.forEach(c=>{ const m=minutos(c.hora); ini=Math.min(ini,Math.floor(m/60)); fin=Math.max(fin,Math.ceil((m+durCita(c,me))/60)); });
+  if(l.length){ ini = 24; fin = 0; l.forEach(c=>{ const m=minutos(c.hora); ini=Math.min(ini,Math.floor(m/60)); fin=Math.max(fin,Math.ceil((m+durCita(c,me))/60)); }); }
+  if(fin<=ini) fin = ini+1;
   const horas = []; for(let x=ini; x<=fin; x++) horas.push(x);
-  AG_PX = Math.round(Math.max(84, Math.min(120, (innerHeight - 300) / Math.max(1, fin-ini))));
+  AG_PX = Math.round(Math.max(36, Math.min(120, (innerHeight - agSobra) / (fin-ini))));
   const ahora = new Date(), mAhora = ahora.getHours()*60+ahora.getMinutes();
   const linea = f===t && mAhora>=ini*60 && mAhora<=fin*60 ? `<div class="ag-ahora" style="top:${(mAhora-ini*60)/60*AG_PX}px"><span class="num">${esc(h12(`${String(ahora.getHours()).padStart(2,"0")}:${String(ahora.getMinutes()).padStart(2,"0")}`))}</span></div>` : "";
   const bloques = l.map(c=>{ const m=minutos(c.hora), dur=durCita(c,me), finC=m+dur;
@@ -1183,14 +1186,23 @@ let slideMedico = 0;
 function carruselMedico(me, mias){
   const canc = d().citas.filter(c=>c.doctorId===me.id && c.estado==="cancelada").length, hechas = d().citas.filter(c=>c.doctorId===me.id && c.consulta).length;
   const tabs = [["Agenda",""],["Historial de consultas",hechas],["Canceladas",canc]];
-  setTimeout(altoCarrusel, 0);
+  setTimeout(()=>{ altoCarrusel(); ajustarAgenda(); }, 0);
   return `<div class="carrusel" data-slide="${slideMedico}">
-    <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${t}${n!==""?` <span class="chip ${i===2?"bad":"neu"}">${n}</span>`:""}</button>`).join("")}<button type="button" class="btn car-sala" data-sala="${esc(me.id)}">${ICON.sala}Sala de espera</button></div>
+    <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${i===1?'<span>Historial<span class="tab-larga"> de consultas</span></span>':t}${n!==""?` <span class="chip ${i===2?"bad":"neu"}">${n}</span>`:""}</button>`).join("")}<button type="button" class="btn car-sala" data-sala="${esc(me.id)}" aria-label="Sala de espera" title="Sala de espera">${ICON.sala}<span class="tab-larga">Sala de espera</span></button></div>
     <div class="car-ventana"><div class="car-pista" style="transform:translateX(-${slideMedico*100}%)">
       <div class="car-slide" ${slideMedico!==0?"inert":""}>${agendaDiaria(me, mias)}</div>
       ${historialConsultas(me).map((h,i)=>`<div class="car-slide" ${slideMedico!==i+1?"inert":""}>${h}</div>`).join("")}
     </div></div></div>`;
 }
+/* Mide lo que ocupa todo lo demás y vuelve a pintar una vez para que el día quepa sin desplazarse */
+function ajustarAgenda(){
+  const g = $(".ag-grid"); if(!g || slideMedico!==0) return;
+  if(agRemedida){ agRemedida = false; return; }
+  const r = g.getBoundingClientRect(), main = g.closest(".main")?.getBoundingClientRect();
+  const sobra = Math.round(r.top + scrollY + (main ? main.bottom - r.bottom : 40));   // arriba de la cuadrícula + lo que queda abajo
+  if(Math.abs(sobra - agSobra) > 6){ agSobra = sobra; agRemedida = true; render(); }
+}
+let agResize; addEventListener("resize", ()=>{ clearTimeout(agResize); agResize = setTimeout(()=>{ if($(".ag-grid")) render(); }, 200); });
 const irSlide = i => { slideMedico = Math.max(0, Math.min(2, i)); const c = $(".carrusel"); if(!c) return;
   c.querySelector(".car-pista").style.transform = `translateX(-${slideMedico*100}%)`;
   c.querySelectorAll(".car-tab").forEach((b,k)=>b.setAttribute("aria-selected", String(k===slideMedico)));

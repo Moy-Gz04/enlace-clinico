@@ -85,3 +85,34 @@ button.banner-cita:hover{border-color:var(--c);transform:translateY(-2px)}
 .ag-cita.mini .ag-txt b{font-size:12px;line-height:1}
 .hist-nav{align-items:center}
 .hist-nav .note{min-width:54px;text-align:center}
+
+/* Celular: encabezado compacto para que el día quepa sin desplazarse */
+@media (max-width:640px){
+  .med-top{margin-bottom:10px;gap:8px}
+  .med-hola h1{font-size:19px}
+  .med-datos{gap:6px}
+  .med-dato{padding:5px 9px;border-radius:10px}
+  .med-dato small{font-size:9px}
+  .med-dato b{font-size:15px}
+  .carrusel{gap:8px}
+  .car-tabs{flex-wrap:nowrap;gap:5px}
+  .car-tab{padding:7px 11px;font-size:13.5px}
+  .car-tab .chip{padding:1px 7px}
+  .tab-larga{display:none}
+  .car-sala{padding:0;width:40px;min-width:40px;height:36px;justify-content:center}
+  .agenda-dia{padding-bottom:10px}
+  .agenda-dia .ag-h{flex-wrap:nowrap;padding:10px 12px}
+  .agenda-dia .ag-h h2{font-size:16px}
+  .agenda-dia .ag-h small{font-size:11.5px}
+  .agenda-dia .ag-nav .btn{min-width:36px;height:36px;padding:0}
+  .ag-grid{margin-top:8px}
+}
+@media (max-width:640px){
+  .car-tabs{gap:4px}
+  .car-tabs .car-tab{flex:0 1 auto;min-width:0;padding:7px 9px;font-size:13px;gap:4px}
+  .car-tabs .car-sala{flex:none;margin-left:auto}
+}
+/* filas muy delgadas (días llenos): nombre y hora de inicio en una línea */
+.ag-cita.mini .ag-hora{display:flex;flex-direction:row;font-size:11.5px}
+.ag-cita.mini .ag-hora .mono{display:none}
+.ag-cita.mini .ag-hora .num{font-size:11.5px}
