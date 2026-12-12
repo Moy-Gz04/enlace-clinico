@@ -1174,7 +1174,7 @@ function agendaDiaria(me, mias){
     const hFin = `${String(Math.floor(finC/60)).padStart(2,"0")}:${String(finC%60).padStart(2,"0")}`;
     const est = c.estado==="atendida" ? "hecha" : c.enConsulta ? "ahora" : f===t && finC<mAhora ? "pasada" : "conf";
     const alto = dur/60*AG_PX;
-    return `<button type="button" class="ag-cita ${est} ${alto<34?"compacta":""} ${alto<24?"mini":""}" data-ticket="${esc(c.id)}" style="top:${(m-ini*60)/60*AG_PX+2}px;height:${Math.max(alto-(alto<34?2:4),14)}px">
+    return `<button type="button" class="ag-cita ${est} ${alto<34?"compacta":""} ${alto<24?"mini":""}" data-ticket="${esc(c.id)}" style="top:${(m-ini*60)/60*AG_PX+(alto<24?2:4)}px;height:${Math.max(alto-(alto<24?4:8),14)}px">
       ${svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>')}<span class="ag-txt"><b>${esc(c.paciente?.nombre)}${c.paciente?.edad?` <em>${esc(c.paciente.edad)} años</em>`:""}</b>
         <small>${[c.paciente?.motivo||"Consulta", c.paciente?.telefono?"Tel. "+c.paciente.telefono:"", c.notas?"Nota: "+c.notas:""].filter(Boolean).map(esc).join(" · ")}</small></span>
       <span class="ag-hora"><span class="num">${esc(h12(c.hora))} – ${esc(h12(hFin))}</span><span class="mono">${esc(c.folio||"")}</span></span></button>`; }).join("");
