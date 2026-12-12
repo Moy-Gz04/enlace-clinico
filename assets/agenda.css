@@ -35,6 +35,19 @@ button.banner-cita:hover{border-color:var(--c);transform:translateY(-2px)}
 .banner-cita small{color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .bc-pie{font-size:12px;color:var(--ink-3)}
 
+/* encabezado compacto de Mis citas: saludo, datos del día y sala en una sola franja */
+.med-top{display:flex;align-items:center;gap:16px;margin-bottom:14px;flex-wrap:wrap;padding-right:140px}
+@media (max-width:900px){ .med-top{padding-right:0} }
+.med-hola{display:flex;flex-direction:column;min-width:0;margin-right:auto}
+.med-hola h1{margin:0;font-size:clamp(20px,2.2vw,26px);line-height:1.15}
+.med-hola .eyebrow{font-size:11px}
+.med-datos{display:flex;gap:8px}
+.med-dato{display:grid;grid-template-columns:auto auto;column-gap:8px;align-items:baseline;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.med-dato small{grid-column:1/-1;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.med-dato b{font-size:18px}
+.med-dato em{font-style:normal;font-size:12px;color:var(--ink-2);max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:760px){ .med-datos{width:100%} .med-dato{flex:1} }
+
 /* carrusel de Mis citas */
 .carrusel{display:flex;flex-direction:column;gap:12px}
 .car-tabs{display:flex;gap:6px;flex-wrap:wrap}

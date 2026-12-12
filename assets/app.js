@@ -1117,13 +1117,17 @@ function vistaMedico(me){
   const mias = d().citas.filter(c=>c.doctorId===me.id && c.estado!=="cancelada");
   const prox = mias.filter(c=>c.fecha>=t && c.estado==="confirmada").sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
   const deHoy = mias.filter(c=>c.fecha===t);
+  const ya = new Date(), mYa = ya.getHours()*60+ya.getMinutes();
+  const sig = prox.find(c=>!c.enConsulta && (c.fecha>t || minutos(c.hora)>=mYa));   // la próxima que falta, no la que ya está en consulta
   return `
-  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Hola, ${esc(me.nombre)}</h1></div><button type="button" class="btn" data-sala="${esc(me.id)}">${ICON.sala}Sala de espera</button></div>
-  <div class="kpis">
-    <div class="panel kpi"><span>Hoy</span><b class="num">${deHoy.length}</b><small>${deHoy.filter(c=>c.estado==="atendida").length} atendidas</small></div>
-    <div class="panel kpi"><span>Esta semana</span><b class="num">${prox.filter(c=>c.fecha<=addDays(t,7)).length}</b><small>confirmadas</small></div>
-    <div class="panel kpi"><span>Próxima cita</span><b class="num" style="font-size:22px">${prox[0]?esc(h12(prox[0].hora)):"—"}</b><small>${prox[0]?esc(fechaCorta(prox[0].fecha))+" · "+esc(prox[0].paciente?.nombre):"sin pendientes"}</small></div>
-    <div class="panel kpi"><span>Consultorio</span><b style="font-size:16px;line-height:1.3">${esc(me.consultorio)}</b><small>${esc(me.direccion||"")}</small></div>
+  <div class="med-top">
+    <div class="med-hola"><small class="eyebrow">${esc(fechaLarga(t))}</small><h1>Hola, ${esc(me.nombre)}</h1></div>
+    <div class="med-datos">
+      <span class="med-dato"><small>Hoy</small><b class="num">${deHoy.length}</b><em>${deHoy.filter(c=>c.estado==="atendida").length} atendidas</em></span>
+      <span class="med-dato"><small>Semana</small><b class="num">${prox.filter(c=>c.fecha<=addDays(t,7)).length}</b><em>confirmadas</em></span>
+      <span class="med-dato"><small>Próxima</small><b class="num">${sig?esc(h12(sig.hora)):"—"}</b><em>${sig?esc(sig.paciente?.nombre):"sin pendientes"}</em></span>
+    </div>
+    <button type="button" class="btn" data-sala="${esc(me.id)}" title="${esc(me.consultorio||"")}">${ICON.sala}Sala de espera</button>
   </div>
   ${avisoPlan(me)}
   ${carruselMedico(me, mias)}`;
@@ -1157,7 +1161,7 @@ function agendaDiaria(me, mias){
   let ini = trabaja && h.inicio ? Math.floor(minutos(h.inicio)/60) : 8, fin = trabaja && h.fin ? Math.ceil(minutos(h.fin)/60) : 18;
   l.forEach(c=>{ const m=minutos(c.hora); ini=Math.min(ini,Math.floor(m/60)); fin=Math.max(fin,Math.ceil((m+durCita(c,me))/60)); });
   const horas = []; for(let x=ini; x<=fin; x++) horas.push(x);
-  AG_PX = Math.round(Math.max(76, Math.min(100, (innerHeight - 430) / Math.max(1, fin-ini))));
+  AG_PX = Math.round(Math.max(84, Math.min(120, (innerHeight - 300) / Math.max(1, fin-ini))));
   const ahora = new Date(), mAhora = ahora.getHours()*60+ahora.getMinutes();
   const linea = f===t && mAhora>=ini*60 && mAhora<=fin*60 ? `<div class="ag-ahora" style="top:${(mAhora-ini*60)/60*AG_PX}px"><span class="num">${esc(h12(`${String(ahora.getHours()).padStart(2,"0")}:${String(ahora.getMinutes()).padStart(2,"0")}`))}</span></div>` : "";
   const bloques = l.map(c=>{ const m=minutos(c.hora), dur=durCita(c,me), finC=m+dur;
