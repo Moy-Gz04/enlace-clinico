@@ -584,7 +584,7 @@ function arrancarApp(){
     <nav class="tabbar" id="tabbar" aria-label="Navegación"></nav>
   </div>`;
   document.querySelectorAll("[data-salir]").forEach(b=>b.addEventListener("click",pedirSalida));
-  render();
+  render(); toastAvisoPlan();
 }
 document.addEventListener("click", e=>{ const b = e.target.closest("[data-v]"); if(!b || !S.usuario) return; S.vista=b.dataset.v; render(); window.scrollTo({top:0}); });
 
@@ -1016,6 +1016,7 @@ function vistaPlanesMedico(me){
   const L = actual.limites||{}; const uso = actual.prueba ? citasDePrueba(me) : citasDelMes(me.id);
   return `
   <div class="head"><div><h1>Mi plan</h1></div></div>
+  ${avisoPlan(me, true)}
   <section class="panel panel-b miplan miplan-actual">
     <div class="miplan-izq">
       <div class="miplan-eyebrow"><span class="eyebrow">Tu plan actual</span><span class="chip ${estadoSuscripcion(me).cls}">${esc(estadoSuscripcion(me).txt)}</span></div>
@@ -1124,9 +1125,28 @@ function vistaMedico(me){
     <div class="panel kpi"><span>Próxima cita</span><b class="num" style="font-size:22px">${prox[0]?esc(h12(prox[0].hora)):"—"}</b><small>${prox[0]?esc(fechaCorta(prox[0].fecha))+" · "+esc(prox[0].paciente?.nombre):"sin pendientes"}</small></div>
     <div class="panel kpi"><span>Consultorio</span><b style="font-size:16px;line-height:1.3">${esc(me.consultorio)}</b><small>${esc(me.direccion||"")}</small></div>
   </div>
+  ${avisoPlan(me)}
   ${agendaDiaria(me, mias)}
   ${historialConsultas(me)}`;
 }
+
+/* Avisos del plan: preventivo cuando quedan 10 citas o pocos días, y "mejora tu plan" cuando se termina */
+function avisosDelPlan(me){
+  const p = planDe(me) || {}, L = p.limites || {}, out = [];
+  if(L.citasMes){ const uso = p.prueba ? citasDePrueba(me) : citasDelMes(me.id), quedan = L.citasMes - uso, cuando = p.prueba ? "de tu prueba" : "de este mes";
+    if(quedan<=0) out.push({ cls:"bad", tit:`Llegaste al límite de ${L.citasMes} citas ${cuando}`, txt:"Tu recepción ya no puede agendarte más citas. Mejora tu plan para seguir recibiendo pacientes." });
+    else if(quedan<=10) out.push({ cls:"warn", tit:`Te ${quedan===1?"queda 1 cita":`quedan ${quedan} citas`} ${cuando}`, txt:`Llevas ${uso} de ${L.citasMes}. Si esperas más pacientes, mejora tu plan antes de llegar al límite.` }); }
+  if(p.prueba){ const r = diasDePrueba(me);
+    if(r!==null && r<0) out.push({ cls:"bad", tit:"Tu prueba gratis terminó", txt:"Elige un plan para seguir recibiendo citas." });
+    else if(r!==null && r<=2) out.push({ cls:"warn", tit:r===0?"Hoy es el último día de tu prueba":`Tu prueba termina en ${r} día${r>1?"s":""}`, txt:"Elige un plan para no dejar de recibir citas." }); }
+  else { const e = estadoSuscripcion(me); if(e.cls==="bad") out.push({ cls:"bad", tit:e.txt, txt:"Tu mensualidad está pendiente. Paga para que tu recepción siga agendando." }); }
+  return out;
+}
+function avisoPlan(me, enPlanes=false){
+  return avisosDelPlan(me).map(a=>`<div class="aviso-plan ${a.cls}" role="status"><span class="aviso-ico">${ICON.planes}</span><div><b>${esc(a.tit)}</b><small>${esc(a.txt)}</small></div>${enPlanes?"":`<button type="button" class="btn ${a.cls==="bad"?"btn-primary":""}" data-v="planes">Mejorar mi plan</button>`}</div>`).join("");
+}
+let avisoPlanMostrado = false;
+function toastAvisoPlan(){ const me = miDoctor(); if(avisoPlanMostrado || !me) return; avisoPlanMostrado = true; const a = avisosDelPlan(me)[0]; if(a) setTimeout(()=>toast(a.tit), 900); }
 
 /* Agenda del día por horas: cada cita ocupa su bloque según hora y duración */
 let diaAgenda = null;

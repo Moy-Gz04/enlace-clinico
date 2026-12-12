@@ -16,6 +16,17 @@
 .cert-acciones .btn{justify-content:center;padding-inline:6px}
 .perfil.exportando .cert-acciones{display:none}
 
+/* Avisos del plan */
+.aviso-plan{--c:var(--warn);display:flex;align-items:center;gap:14px;padding:12px 16px;margin:0 0 14px;border:1px solid var(--c);border-left:5px solid var(--c);border-radius:14px;background:color-mix(in srgb,var(--c) 10%,var(--surface));animation:aviso-in .35s ease-out}
+.aviso-plan.bad{--c:var(--bad)}
+.aviso-plan>div{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.aviso-plan small{color:var(--ink-2)}
+.aviso-ico{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+.aviso-ico svg{width:18px;height:18px}
+@keyframes aviso-in{from{opacity:0;transform:translateY(-6px)}}
+@media (max-width:640px){ .aviso-plan{flex-wrap:wrap} .aviso-plan .btn{width:100%;justify-content:center} }
+@media (prefers-reduced-motion:reduce){ .aviso-plan{animation:none} }
+
 /* Mi plan: el plan actual sobresale */
 .miplan-actual{position:relative;border:2px solid var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 14%,var(--surface)),var(--surface) 60%);box-shadow:0 18px 40px -22px color-mix(in srgb,var(--accent) 70%,transparent)}
 .miplan-eyebrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
