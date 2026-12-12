@@ -259,3 +259,32 @@ html{overflow-x:hidden}
 body{overflow-x:clip!important;overflow-y:visible}
 body:has(.acceso){overflow:hidden!important}
 @media (max-width:820px){ .recetas .row{grid-template-columns:auto minmax(0,1fr)!important;align-items:center} }
+
+/* ── Menú lateral con reflejo elegante ── */
+:root{ --side-luz:rgba(255,255,255,.75); --side-sombra:rgba(15,23,42,.035); --side-filo:rgba(255,255,255,.9) }
+:root[data-theme="dark"]{ --side-luz:rgba(255,255,255,.075); --side-sombra:rgba(0,0,0,.25); --side-filo:rgba(255,255,255,.14) }
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){ --side-luz:rgba(255,255,255,.075); --side-sombra:rgba(0,0,0,.25); --side-filo:rgba(255,255,255,.14) }}
+.side{isolation:isolate;background:
+  linear-gradient(158deg,var(--side-luz) 0%,transparent 34%),
+  linear-gradient(to bottom,transparent 60%,var(--side-sombra) 100%),
+  var(--surface)}
+/* filo de luz vertical en el borde derecho */
+.side::after{content:"";position:absolute;top:0;right:-1px;bottom:0;width:1px;pointer-events:none;z-index:2;
+  background:linear-gradient(to bottom,transparent 0%,var(--side-filo) 18%,transparent 55%,var(--side-filo) 85%,transparent 100%)}
+/* destello diagonal que cruza lento el menú */
+.side::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:linear-gradient(115deg,transparent 42%,var(--side-luz) 50%,transparent 58%) no-repeat;
+  background-size:300% 100%;background-position:120% 0;opacity:.8}
+@media (prefers-reduced-motion:no-preference){
+  .side::before{animation:side-destello 9s cubic-bezier(.4,0,.2,1) 1.2s infinite}
+  @keyframes side-destello{0%{background-position:120% 0}35%,100%{background-position:-20% 0}}
+}
+/* botones: vidrio con reflejo */
+.nav button{position:relative;overflow:hidden;isolation:isolate}
+.nav button::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:45%;pointer-events:none;
+  background:linear-gradient(105deg,transparent,var(--side-filo),transparent);transform:skewX(-18deg);opacity:0}
+.nav button:hover::after{opacity:1;left:120%;transition:left .7s cubic-bezier(.22,1,.36,1),opacity .2s}
+.nav button[aria-current="page"]{
+  background:linear-gradient(180deg,rgba(255,255,255,.10),transparent 55%),var(--accent-soft);
+  box-shadow:inset 0 1px 0 var(--side-filo),inset 0 0 0 1px color-mix(in srgb,var(--accent) 22%,transparent),0 6px 18px -8px color-mix(in srgb,var(--accent) 55%,transparent)}
+.side-foot{border-top-color:transparent;border-image:linear-gradient(90deg,transparent,var(--line) 20%,var(--side-filo) 50%,var(--line) 80%,transparent) 1}
