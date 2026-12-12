@@ -1,0 +1,199 @@
+/* Ajustes 2026-12: login sin barra y sin desplazamiento, controles flotantes,
+   campana con estado, formularios que caben en pantalla, pagos con comprobante. */
+
+/* ============ Acceso (login) ============ */
+body:has(.acceso){overflow:hidden;overscroll-behavior:none}
+.acceso{position:relative;height:100vh;height:100dvh;min-height:0;overflow:hidden;display:grid;place-items:center;padding:clamp(56px,9vh,84px) 16px clamp(64px,10vh,88px);background:var(--bg)}
+.acceso:has(#fPw){overflow-y:auto;place-items:start center}
+.acc-top,.acc-pie{display:none!important}
+.acc-main{display:block!important;width:min(420px,100%)!important;max-width:none!important;margin:0!important;padding:0!important}
+.acc-col{width:100%}
+.acc-form{gap:clamp(10px,1.9vh,16px)!important;padding:clamp(20px,3.6vh,34px) clamp(20px,3vw,34px)!important}
+.acc-logo{margin-bottom:0!important}
+.acc-logo .logo-completo img{width:auto!important;height:clamp(44px,9.5vh,88px);max-width:70vw}
+.acc-titulo{padding-bottom:clamp(8px,1.4vh,14px)!important;margin-bottom:0!important}
+.acc-titulo h1{font-size:clamp(22px,3.4vh,28px)!important}
+.acc-form .input{padding:clamp(9px,1.4vh,12px) 14px}
+.acc-entrar{padding:clamp(10px,1.6vh,13px) 16px!important;margin-top:2px!important}
+
+/* controles flotantes: sin caja ni barra */
+.acc-flot{position:fixed;top:max(16px,env(safe-area-inset-top,0px));right:max(20px,env(safe-area-inset-right,0px));display:flex;align-items:center;gap:16px;z-index:5}
+.acc-flot .acc-ayuda{font-size:13.5px;color:var(--ink-2);white-space:nowrap}
+.acc-ayuda-movil{display:none;margin:0;text-align:center;font-size:13px;color:var(--ink-2)}
+.acc-ayuda-movil .num{color:var(--ink);font-weight:600}
+
+/* botón legal en la esquina inferior izquierda */
+.acc-legal{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:6}
+.acc-legal-btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer;box-shadow:0 6px 18px -8px rgba(0,0,0,.3);transition:color .15s,border-color .15s,transform .15s}
+.acc-legal-btn:hover,.acc-legal-btn[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
+.acc-legal-btn:active{transform:scale(.96)}
+.acc-legal-btn svg{width:20px;height:20px}
+.acc-legal-menu{position:absolute;left:0;bottom:calc(100% + 10px);width:min(340px,calc(100vw - 32px));padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--surface);box-shadow:0 24px 60px -20px rgba(0,0,0,.4);transform-origin:bottom left;animation:legal-in .16s cubic-bezier(.2,.8,.2,1)}
+.acc-legal-menu[hidden]{display:none}
+.acc-legal-menu p{margin:0;font-size:12.5px;line-height:1.5;color:var(--ink-2)}
+.acc-legal-ops{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.acc-legal-ops .btn{flex:1 1 auto}
+@keyframes legal-in{from{opacity:0;transform:scale(.96) translateY(4px)}to{opacity:1;transform:none}}
+
+@media (max-width:600px){
+  .acc-flot{top:max(12px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px))}
+  .acc-flot .acc-ayuda{display:none}
+  .acc-ayuda-movil{display:block}
+  .acceso{padding:clamp(58px,9vh,72px) 14px clamp(66px,10vh,80px)}
+}
+@media (max-height:560px){
+  .acc-logo{display:none!important}
+  .acceso{padding-top:52px;padding-bottom:60px}
+}
+@media (prefers-reduced-motion:reduce){.acc-legal-menu{animation:none}}
+
+/* ============ Controles flotantes de la app (sin barra) ============ */
+.app-tools{position:fixed;top:max(14px,env(safe-area-inset-top,0px));right:max(20px,env(safe-area-inset-right,0px));z-index:40;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0}
+.app-tools .tema-switch{box-shadow:0 6px 18px -8px rgba(0,0,0,.35)}
+.app .main{padding-top:max(26px,env(safe-area-inset-top,0px))}
+.wrap>.head:first-child{padding-right:150px}
+@media (max-width:820px){
+  .app .main{padding-top:calc(64px + env(safe-area-inset-top,0px))}
+  .wrap>.head:first-child{padding-right:0}
+  .app-tools{top:max(12px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px))}
+}
+
+/* campana: encendida con contorno LED (verde claro / azul oscuro) y vibrando; apagada con barra */
+.notification-control{width:42px!important;height:42px!important;min-width:42px!important;border-radius:50%!important;background:var(--surface)!important;border:1px solid var(--line)!important;color:var(--ink-3)!important;box-shadow:0 6px 18px -8px rgba(0,0,0,.35)!important;transition:box-shadow .3s,border-color .3s,color .3s}
+.notification-control .campana-ico{display:grid;place-items:center}
+.notification-control svg{width:20px;height:20px}
+.notification-control.activo{--led:var(--accent);color:var(--led)!important;border-color:var(--led)!important;box-shadow:0 0 0 1px var(--led),0 0 10px color-mix(in srgb,var(--led) 60%,transparent),0 0 24px color-mix(in srgb,var(--led) 35%,transparent)!important;animation:led 2.8s ease-in-out infinite}
+.notification-control.activo .campana-ico{transform-origin:50% 15%;animation:campana 2.8s ease-in-out infinite}
+@keyframes campana{0%,58%,100%{transform:rotate(0)}62%{transform:rotate(16deg)}66%{transform:rotate(-14deg)}70%{transform:rotate(10deg)}74%{transform:rotate(-7deg)}78%{transform:rotate(4deg)}82%{transform:rotate(0)}}
+@keyframes led{0%,100%{box-shadow:0 0 0 1px var(--led),0 0 8px color-mix(in srgb,var(--led) 50%,transparent),0 0 18px color-mix(in srgb,var(--led) 25%,transparent)}50%{box-shadow:0 0 0 1px var(--led),0 0 14px color-mix(in srgb,var(--led) 75%,transparent),0 0 30px color-mix(in srgb,var(--led) 45%,transparent)}}
+.notification-control:not(.activo):hover{color:var(--ink)!important;border-color:var(--ink-3)!important}
+@media (prefers-reduced-motion:reduce){.notification-control.activo,.notification-control.activo .campana-ico{animation:none}}
+
+/* ============ Capas: confirmación encima de un formulario ============ */
+.overlay-sobre{z-index:60;place-items:center!important;padding:16px!important}
+.modal.confirma{width:min(480px,100%)}
+.c2-err{margin:0;color:var(--bad)}
+.c2-err[hidden]{display:none}
+ul.cambios{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+ul.cambios li{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;font-size:14px}
+ul.cambios li+li{border-top:1px solid var(--line)}
+ul.cambios li span{color:var(--ink-2)}
+ul.cambios li b{text-align:right;overflow-wrap:anywhere}
+.df-h{display:flex;flex-direction:column;gap:2px;min-width:0}
+.df-h small{color:var(--ink-2);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* acciones juntas: Atrás · Eliminar · Guardar */
+.doc-acciones{align-items:center;justify-content:space-between!important;gap:10px}
+.df-msg{flex:1 1 200px;min-width:0;margin:0}
+.df-botones{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.df-botones .btn{min-width:0!important}
+
+/* ============ Formulario del médico: sin desplazamiento en PC y tablet ============ */
+.modal-doc{width:min(1180px,100%)!important}
+.doc-form{display:grid!important;gap:14px!important;padding:18px 22px!important}
+.df-box{border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;margin:0;min-width:0;display:flex;flex-direction:column;gap:10px}
+.df-box legend{padding:0 6px;font-weight:700;font-size:14px}
+.df-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+.df-sub{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
+.doc-form .field,.pago-form .field{gap:4px}
+.doc-form .field>span,.pago-form .field>span{font-size:12px;letter-spacing:0;text-transform:none}
+.doc-form .input,.pago-form .input{padding:8px 11px;font-size:14.5px;min-height:38px}
+.doc-form .pick button{padding:6px 10px}
+.doc-form .df-ancho{grid-column:1/-1}
+@media (min-width:760px){
+  .doc-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .doc-form .df-datos{grid-column:1/-1}
+  .doc-form .df-box:last-child{grid-column:1/-1}
+}
+@media (min-width:1080px){
+  .doc-form{grid-template-columns:1.1fr 1fr 1fr}
+  .df-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .doc-form .df-box:last-child{grid-column:auto}
+}
+@media (min-width:760px){ .modal-doc .modal-b,.modal-pago-form .modal-b,.modal-pagos .modal-b,.modal-tk-pago .modal-b{overflow:visible} .overlay:has(.modal-doc){padding:16px} }
+
+/* ============ Pausa ============ */
+.modal-pausa{width:min(520px,100%)!important}
+.pausa-efectos{list-style:none;margin:0;padding:12px 14px;display:flex;flex-direction:column;gap:9px;border-radius:12px;background:var(--bad-soft)}
+.pausa-efectos li{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--ink)}
+.pausa-efectos svg{width:17px;height:17px;flex:none;margin-top:2px;color:var(--bad)}
+.check-confirma{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:600;cursor:pointer}
+.check-confirma input{width:18px;height:18px;accent-color:var(--bad);flex:none}
+
+/* ============ Pagos de la mensualidad ============ */
+.modal-pagos{width:min(760px,100%)!important}
+.pagos-b{gap:14px!important}
+.pagos-resumen{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.pagos-resumen>div{background:var(--surface);padding:10px 12px;min-width:0}
+.pagos-resumen dt{font-size:12px;color:var(--ink-2)}
+.pagos-resumen dd{margin:4px 0 0;font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.pagos-lista{display:flex;flex-direction:column;gap:8px}
+.pago-fila{display:grid;grid-template-columns:48px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:8px 12px 8px 8px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,transform .15s}
+.pago-fila:hover{border-color:var(--accent)}
+.pago-fila:active{transform:scale(.99)}
+.pago-fila.anulado{opacity:.65}
+.pago-mini{width:48px;height:48px;border-radius:10px;object-fit:cover;background:var(--surface-2)}
+.pago-info{display:flex;flex-direction:column;min-width:0}
+.pago-info b{font-size:14px}
+.pago-info small{color:var(--ink-2);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pago-monto{font-size:15px}
+.pagos-vacio{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 16px;border:1px dashed var(--line);border-radius:14px;color:var(--ink-2)}
+.pagos-vacio svg{width:30px;height:30px;color:var(--ink-3)}
+.pagos-vacio b{color:var(--ink)}
+.pagos-pag{display:flex;align-items:center;justify-content:space-between;gap:10px}
+
+.modal-pago-form{width:min(860px,100%)!important}
+.pago-form{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:18px!important;padding:18px 22px!important}
+.pago-campos{display:flex;flex-direction:column;gap:12px;min-width:0}
+.segmento{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.segmento button{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 10px;border:0;border-radius:9px;background:none;color:var(--ink-2);font:inherit;font-weight:600;cursor:pointer;transition:background .15s,color .15s}
+.segmento button svg{width:17px;height:17px}
+.segmento button[aria-checked="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 1px var(--accent)}
+.pago-cubre{display:flex;gap:10px;align-items:flex-start;margin:0;padding:10px 12px;border-radius:12px;background:var(--accent-soft);font-size:13.5px}
+.pago-cubre svg{width:17px;height:17px;flex:none;margin-top:1px;color:var(--accent)}
+.pago-evidencia{display:flex;flex-direction:column;gap:8px;min-width:0}
+.pago-ev-t{font-size:12px;font-weight:700;color:var(--ink-2)}
+.pago-drop{position:relative;flex:1;min-height:220px;max-height:340px;display:grid;place-items:center;border:1.5px dashed var(--line);border-radius:14px;background:var(--surface-2);cursor:pointer;overflow:hidden;transition:border-color .15s}
+.pago-drop:hover,.pago-drop:focus-within{border-color:var(--accent)}
+.pago-drop.con-imagen{border-style:solid}
+.pago-drop input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.pago-drop-vacio{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--ink-2);text-align:center;padding:16px;pointer-events:none}
+.pago-drop-vacio svg{width:30px;height:30px;color:var(--accent)}
+.pago-drop-vacio b{color:var(--ink)}
+.pago-drop-vacio small{font-size:12px}
+.pago-drop img{width:100%;height:100%;object-fit:contain;pointer-events:none;background:#fff}
+
+/* comprobante (siempre claro, como papel) */
+.modal-tk-pago{width:min(880px,100%)!important}
+.tk-pago-b{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:16px!important;background:var(--surface)}
+.tk-pago{position:relative;background:#fff;color:#111;border:1px solid #E5E5E5;border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.tk-pago-top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px dashed #D4D4D4}
+.tk-marca{display:inline-flex;align-items:center;gap:8px}
+.tk-marca img{width:22px;height:22px;object-fit:contain}
+.tk-marca b{font-family:var(--f-display);letter-spacing:.08em;font-size:14px}
+.tk-folio{font-size:12.5px;color:#555;font-weight:700}
+.tk-pago-monto small{display:block;font-size:12px;color:#666}
+.tk-pago-monto b{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.tk-pago-monto i{font-style:normal;font-size:14px;color:#666;font-weight:600}
+.tk-pago-filas{margin:0;display:flex;flex-direction:column}
+.tk-pago-filas>div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #F0F0F0;font-size:13.5px}
+.tk-pago-filas dt{color:#666}
+.tk-pago-filas dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.tk-pago-pie{font-size:11px;color:#888;padding-top:8px;border-top:1px dashed #D4D4D4}
+.tk-sello{position:absolute;top:44%;left:50%;transform:translate(-50%,-50%) rotate(-12deg);border:3px solid #B4342D;color:#B4342D;border-radius:10px;padding:6px 16px;font-weight:800;font-size:26px;letter-spacing:.12em;text-align:center;background:rgba(255,255,255,.85)}
+.tk-sello small{display:block;font-size:11px;letter-spacing:0;font-weight:600;max-width:220px}
+.tk-evidencia{margin:0;display:flex;flex-direction:column;gap:6px;min-width:0}
+.tk-evidencia img{width:100%;height:100%;max-height:380px;object-fit:contain;border-radius:14px;border:1px solid var(--line);background:#fff}
+.tk-evidencia figcaption{font-size:12px;color:var(--ink-2);text-align:center}
+
+/* móvil: aquí sí se permite desplazar dentro de la ventana */
+@media (max-width:759px){
+  .pago-form,.tk-pago-b{grid-template-columns:1fr}
+  .pagos-resumen{grid-template-columns:1fr 1fr}
+  .pago-fila{grid-template-columns:44px minmax(0,1fr) auto}
+  .pago-fila .chip{display:none}
+  .pago-mini{width:44px;height:44px}
+  .pago-drop{min-height:180px}
+  .df-botones{width:100%}
+  .df-botones .btn{flex:1 1 auto}
+}

@@ -83,7 +83,7 @@ const planPorId = id => d().planes.find(p=>p.id===id) || d().planes.find(p=>p.id
 const planDe = doc => planPorId(doc?.plan);
 function migrar(){
   const x = Store.d; if(!x) return;
-  for(const k of ["doctores","citas","planes","solicitudes","mensajes","usuarios","bitacora","pacientes","cobros","config"]) if(!Array.isArray(x[k])) x[k] = [];
+  for(const k of ["doctores","citas","planes","solicitudes","mensajes","usuarios","bitacora","pacientes","cobros","pagos","config"]) if(!Array.isArray(x[k])) x[k] = [];
 }
 /* uso y límites del plan de un médico */
 function citasDelMes(doctorId, fecha=hoy()){ const m=fecha.slice(0,7); return d().citas.filter(c=>c.doctorId===doctorId && c.estado!=="cancelada" && c.fecha.slice(0,7)===m).length; }
@@ -159,7 +159,7 @@ const Cargando = (() => {
 })();
 const TOKEN_KEY = "enlace-clinico:token";
 const Store = (() => {
-  const COLS = ["doctores","pacientes","citas","planes","solicitudes","mensajes","cobros"];
+  const COLS = ["pagos","doctores","pacientes","citas","planes","solicitudes","mensajes","cobros"];
   let datos = null, base = {}, token = null, version = "", cola = Promise.resolve(true), sincronizando = false;
   try{ token = sessionStorage.getItem(TOKEN_KEY); }catch(e){}
   /* Al recargar se actualiza cada registro en su mismo objeto: una ventana abierta sigue apuntando
@@ -373,6 +373,10 @@ const ICON = {
   reloj:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   sala:svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 9h3M7 12h6"/>'),
   campana:svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
+  campana_on:svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M2.6 6.2A9.5 9.5 0 0 1 5 2.6M21.4 6.2A9.5 9.5 0 0 0 19 2.6"/>'),
+  campana_off:svg('<path d="M8.7 3.7A6 6 0 0 1 18 8c0 3.3.6 5.5 1.4 6.9"/><path d="M17 17H3s3-2 3-9c0-.7.1-1.3.3-1.9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M3 3l18 18"/>'),
+  info:svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6h.01"/>'),
+  recibo:svg('<path d="M5 3h14v18l-2.3-1.5L14.3 21 12 19.5 9.7 21l-2.4-1.5L5 21z"/><path d="M9 8h6M9 12h6M9 16h3"/>'),
   estetoscopio:svg('<path d="M6 3v5a4 4 0 0 0 8 0V3"/><path d="M10 12v2a5 5 0 0 0 10 0v-1"/><circle cx="20" cy="11" r="2"/>'),
   mas_menu:svg('<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'),
   mensajes:svg('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M8.5 11h7M8.5 14.5h4.5"/>'),
@@ -447,20 +451,25 @@ function marcoAcceso(contenido){
   const anio = new Date().getFullYear();
   return `
   <div class="acceso">
-    <header class="acc-top">
-      ${MARCA("Asistentes en línea")}
-      <span class="acc-top-der">${switchTema()}<span class="acc-ayuda">¿Problemas para entrar? <span class="num">${EMPRESA.telefono}</span></span></span>
-    </header>
-    <main class="acc-main">
-      <div class="acc-col">${contenido}</div>
-    </main>
-    <footer class="acc-pie acc-pie-corto">
-      <span>© ${anio} ${esc(EMPRESA.razon)}</span>
-      <span>Tel. <span class="num">${esc(EMPRESA.telefono)}</span> · ${esc(EMPRESA.correo)}</span>
-      <span class="acc-pie-links"><button type="button" class="acc-link" data-legal="privacidad">Aviso de privacidad</button><button type="button" class="acc-link" data-legal="terminos">Términos</button><button type="button" class="acc-link" data-legal="seguridad">Seguridad</button></span>
-    </footer>
+    <div class="acc-flot">${switchTema()}<span class="acc-ayuda">¿Problemas para entrar? <span class="num">${EMPRESA.telefono}</span></span></div>
+    <main class="acc-main"><div class="acc-col">${contenido}</div></main>
+    <div class="acc-legal">
+      <button type="button" class="acc-legal-btn" id="accLegalBtn" aria-expanded="false" aria-controls="accLegalMenu" aria-label="Información legal" title="Información legal">${ICON.info}</button>
+      <div class="acc-legal-menu" id="accLegalMenu" role="menu" hidden>
+        <p>© ${anio} ${esc(EMPRESA.razon)}, Tel. <span class="num">${esc(EMPRESA.telefono)}</span> · ${esc(EMPRESA.correo)}</p>
+        <div class="acc-legal-ops"><button type="button" class="btn btn-sm" role="menuitem" data-legal="privacidad">Aviso de privacidad</button><button type="button" class="btn btn-sm" role="menuitem" data-legal="terminos">Términos</button><button type="button" class="btn btn-sm" role="menuitem" data-legal="seguridad">Seguridad</button></div>
+      </div>
+    </div>
   </div>`;
 }
+function cerrarMenuLegal(){ const m=$("#accLegalMenu"); if(m && !m.hidden){ m.hidden=true; $("#accLegalBtn")?.setAttribute("aria-expanded","false"); } }
+document.addEventListener("click", e=>{
+  const m = $("#accLegalMenu"); if(!m) return;
+  const b = e.target.closest("#accLegalBtn");
+  if(b){ const abrir = m.hidden; m.hidden = !abrir; b.setAttribute("aria-expanded", String(abrir)); return; }
+  if(!e.target.closest("#accLegalMenu") || e.target.closest("[data-legal]")) cerrarMenuLegal();
+});
+document.addEventListener("keydown", e=>{ if(e.key==="Escape") cerrarMenuLegal(); });
 const LEGAL = {
   privacidad:["Aviso de privacidad", () => `
     <p><b>${esc(EMPRESA.razon)}</b>, con domicilio en ${esc(EMPRESA.domicilio)}, es responsable del tratamiento de los datos personales que se recaban a través de esta plataforma, conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares.</p>
@@ -490,13 +499,13 @@ function pintarLogin(aviso=""){
   $("#root").innerHTML = marcoAcceso(`
       <form class="acc-form" id="fLogin" novalidate autocomplete="on">
         <div class="acc-logo">${LOGO_COMPLETO}</div>
-        <div class="acc-titulo"><h1>Iniciar sesión</h1><p>Entra con el usuario que te asignó tu recepción.</p></div>
+        <div class="acc-titulo"><h1>Iniciar sesión</h1></div>
         ${aviso?`<div class="err" role="alert">${esc(aviso)}</div>`:""}
         <div class="err" id="lErr" role="alert" hidden></div>
         <label class="field" for="lUser"><span>Usuario</span><input class="input" id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
         <label class="field" for="lPass"><span>Contraseña</span><span class="pw"><input class="input" id="lPass" name="password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" id="lVer" aria-label="Mostrar contraseña">Mostrar</button></span></label>
         <button type="submit" class="btn btn-primary acc-entrar" id="lGo">Entrar</button>
-        <p class="acc-nota">¿Olvidaste tu contraseña? Pide a tu recepción una contraseña temporal.</p>
+        <p class="acc-ayuda-movil">¿Problemas para entrar? <span class="num">${EMPRESA.telefono}</span></p>
       </form>`);
   ojitos($("#root"));
   $("#fLogin").addEventListener("submit", entrar);
@@ -566,7 +575,7 @@ function arrancarApp(){
       <div class="side-foot"><div class="account-strip"><div class="userbox" id="userbox"></div><button type="button" class="utility-button account-exit" data-salir aria-label="Cerrar sesión" title="Cerrar sesión">${ICON.salir}</button></div></div>
     </aside>
     <div style="min-width:0">
-      <header class="topbar app-tools">${MARCA()}<div class="topbar-der" aria-label="Preferencias"><div data-notif-box></div>${switchTema(true)}</div></header>
+      <div class="app-tools" role="toolbar" aria-label="Preferencias"><div data-notif-box></div>${switchTema()}</div>
       <main class="main"><div class="wrap" id="view"></div></main>
     </div>
     <nav class="tabbar" id="tabbar" aria-label="Navegación"></nav>
@@ -589,7 +598,7 @@ function pintarNav(){
     + `<button type="button" id="tabMas" ${enResto?'aria-current="page"':""} aria-haspopup="dialog">${ICON.mas_menu}<span>Más</span></button>`;
   $("#tabMas").onclick = () => {
     capa(`<div class="modal hoja-mas" role="dialog" aria-modal="true" aria-labelledby="masT"><div class="modal-h"><h2 id="masT">Más opciones</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
-      <div class="modal-b"><div class="mas-grid">${resto.map(([k,t])=>`<button type="button" class="mas-item" data-v="${k}" ${S.vista===k?'aria-current="page"':""}>${ICON[k]}<span>${t}</span></button>`).join("")}<button type="button" class="mas-item" data-notif>${ICON.campana}<span>Notificaciones</span></button><button type="button" class="mas-item salir" data-salir>${ICON.salir}<span>Cerrar sesión</span></button></div></div></div>`);
+      <div class="modal-b"><div class="mas-grid">${resto.map(([k,t])=>`<button type="button" class="mas-item" data-v="${k}" ${S.vista===k?'aria-current="page"':""}>${ICON[k]}<span>${t}</span></button>`).join("")}<button type="button" class="mas-item" data-notif>${Notif.estado()==="activo"?ICON.campana_on:ICON.campana_off}<span>${Notif.estado()==="activo"?"Desactivar avisos":"Activar avisos"}</span></button><button type="button" class="mas-item salir" data-salir>${ICON.salir}<span>Cerrar sesión</span></button></div></div></div>`);
     document.querySelectorAll("#ov [data-v]").forEach(b=>b.addEventListener("click",()=>cerrarCapa()));
     document.querySelector("#ov [data-salir]").addEventListener("click",()=>{ cerrarCapa(); pedirSalida(); });
   };
@@ -642,7 +651,7 @@ function vistaPanel(){
   const avisos = d().citas.filter(c=>c.avisoPendiente).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
   const recetas = d().citas.filter(c=>c.recetaPendiente).sort((a,b)=>(b.consulta?.fecha||"").localeCompare(a.consulta?.fecha||""));
   return `
-  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Recepción del día</h1><p>Tus médicos suscritos, sus citas y los pagos por cobrar.</p></div>
+  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Recepción del día</h1></div>
     <button type="button" class="btn btn-primary" data-v="agendar">${ICON.mas}Agendar cita</button></div>
   <div class="kpis">
     <div class="panel kpi"><span>Suscriptores activos</span><b class="num">${activos.length}</b><small>de ${d().doctores.length} médicos</small></div>
@@ -675,7 +684,7 @@ function vistaAgendar(){
   const horaExacta = S.ag.hora && !slots.some(o=>o.hora===S.ag.hora);
   const bloqueosDia = (x.bloqueos||[]).filter(bq=>bq.fecha===S.ag.fecha);
   return `
-  <div class="head"><div><div class="eyebrow">Nueva cita</div><h1>Agendar cita</h1><p>Elige médico, día y hora; al guardar se genera el ticket con QR.</p></div></div>
+  <div class="head"><div><div class="eyebrow">Nueva cita</div><h1>Agendar cita</h1></div></div>
   <div class="two">
     <form class="panel panel-b" id="fAgenda" style="display:flex;flex-direction:column;gap:22px" novalidate>
       <div class="step"><h3><i>1</i>Médico</h3><div class="docpick">${activos.map(o=>`<button type="button" data-agdoc="${esc(o.id)}" aria-pressed="${o.id===x.id}">${avatarDe(o)}<span><b>${esc(o.nombre)}</b><small>${esc(o.especialidad)}</small></span></button>`).join("")}</div></div>
@@ -754,7 +763,7 @@ function vistaCitas(){
   if(q) l = l.filter(c=>[c.folio,c.paciente?.nombre,c.paciente?.telefono,docById(c.doctorId)?.nombre].join(" ").toLowerCase().includes(q));
   l.sort((a,b)=> f.estado==="proximas" ? (a.fecha+a.hora).localeCompare(b.fecha+b.hora) : (b.fecha+b.hora).localeCompare(a.fecha+a.hora));
   return `
-  <div class="head"><div><div class="eyebrow">Tickets</div><h1>Citas y tickets</h1><p>Abre una cita para ver su ticket, descargarlo, reagendarla o cambiar su estado.</p></div>
+  <div class="head"><div><div class="eyebrow">Tickets</div><h1>Citas y tickets</h1></div>
     <button type="button" class="btn btn-primary" data-v="agendar">${ICON.mas}Agendar cita</button></div>
   <div class="bar">
     <input class="input" id="fq" type="search" maxlength="60" placeholder="Buscar paciente, folio, teléfono o médico" value="${esc(f.q)}" aria-label="Buscar">
@@ -767,7 +776,7 @@ function vistaCitas(){
 function vistaMedicos(){
   const ds = d().doctores;
   return `
-  <div class="head"><div><div class="eyebrow">Suscriptores</div><h1>Médicos</h1><p>Cada médico con su mensualidad, contacto, horario y cuenta de acceso.</p></div>
+  <div class="head"><div><div class="eyebrow">Suscriptores</div><h1>Médicos</h1></div>
     <button type="button" class="btn btn-primary" data-nuevo-doc>${ICON.mas}Nuevo suscriptor</button></div>
   ${ds.length ? `<div class="docs">${ds.map(x=>{ const e=estadoSuscripcion(x); const u=d().usuarios.find(o=>o.doctorId===x.id && o.rol!=="recepcion"); const sec=d().usuarios.filter(o=>o.doctorId===x.id && o.rol==="recepcion"); const n=d().citas.filter(c=>c.doctorId===x.id && c.estado==="confirmada" && c.fecha>=hoy()).length; return `
     <article class="panel doc" style="--c:${esc(x.color)}">
@@ -779,7 +788,7 @@ function vistaMedicos(){
         <button type="button" class="dm dm-pri" data-ver-perfil="${esc(x.id)}" title="Ver perfil">${ICON.perfil}<span>Perfil</span></button>
         <button type="button" class="dm" data-edit-doc="${esc(x.id)}" title="Editar médico">${ICON.editar}<span>Editar</span></button>
         ${tieneAdmin(x)?`<button type="button" class="dm" data-secre="${esc(x.id)}" title="Cuentas de secretaria">${ICON.pacientes}<span>Secretaria</span></button>`:""}
-        <button type="button" class="dm" data-pago="${esc(x.id)}" title="Registrar pago">${ICON.caja}<span>Pago</span></button>
+        <button type="button" class="dm" data-pago="${esc(x.id)}" title="Historial y registro de pagos">${ICON.caja}<span>Pagos</span></button>
         <button type="button" class="dm ${x.estado==="pausada"?"":"dm-riesgo"}" data-pausa="${esc(x.id)}" title="${x.estado==="pausada"?"Reactivar suscripción":"Pausar suscripción"}">${x.estado==="pausada"?ICON.hoy:ICON.pausa}<span>${x.estado==="pausada"?"Reactivar":"Pausar"}</span></button>
       </nav>
     </article>`; }).join("")}</div>` : `<div class="panel empty"><b>Aún no tienes suscriptores</b>Registra a tu primer médico para empezar a agendar sus citas.<div style="margin-top:12px"><button type="button" class="btn btn-primary" data-nuevo-doc>${ICON.mas}Nuevo suscriptor</button></div></div>`}`;
@@ -787,14 +796,13 @@ function vistaMedicos(){
 
 function vistaVerificar(){
   return `
-  <div class="head verification-head"><div><span class="eyebrow">Control de acceso · Recepción</span><h1>Verificar ticket</h1><p>Confirma los datos de la cita antes de recibir al paciente.</p></div><span class="verification-seal">${ICON.verificar}Validación de tickets</span></div>
+  <div class="head verification-head"><div><span class="eyebrow">Control de acceso · Recepción</span><h1>Verificar ticket</h1></div><span class="verification-seal">${ICON.verificar}Validación de tickets</span></div>
   <section class="verification-workspace" aria-label="Métodos de verificación">
     <div class="verification-reader">
       <div class="verification-section-title"><span class="verification-icon">${ICON.camara}</span><div><h2>Escanea el ticket</h2><p>Desde el celular o una copia impresa.</p></div></div>
       <div class="verification-viewfinder">
         <div class="verification-idle" aria-hidden="true">
           <div class="verification-target"><svg viewBox="0 0 96 96" fill="none"><g stroke="currentColor" stroke-width="5"><rect x="15" y="15" width="23" height="23" rx="3"/><rect x="58" y="15" width="23" height="23" rx="3"/><rect x="15" y="58" width="23" height="23" rx="3"/><path d="M58 56v12h12V56h11M58 81h12m11-10v10M48 15v8m0 23v11M15 48h14m8 0h7"/></g><path d="M24 24h5v5h-5zm43 0h5v5h-5zM24 67h5v5h-5z" fill="currentColor"/></svg></div>
-          <span>Coloca el QR dentro del marco</span>
         </div>
     <div class="scan" id="scan" hidden>
       <video id="scanVideo" playsinline muted aria-label="Vista de la cámara"></video>
@@ -806,7 +814,6 @@ function vistaVerificar(){
       <button type="button" class="btn btn-primary" id="scanGo">${ICON.camara}Escanear código QR</button>
       <button type="button" class="btn" id="scanStop" hidden>Detener cámara</button>
     </div>
-      <p class="verification-camera-note">La cámara se activa solo cuando tú lo indiques.</p>
     </div>
     <div class="verification-manual">
       <span class="verification-method">INGRESO MANUAL</span>
@@ -815,7 +822,6 @@ function vistaVerificar(){
       <label class="field" for="vq"><span>Folio o texto del código</span><input class="input mono" id="vq" maxlength="600" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="verification-hint" placeholder="EC-2610-XXXXX"></label>
       <span id="verification-hint" class="verification-hint">Encontrarás el folio junto al QR del ticket.</span>
       <button type="button" class="btn" id="vgo">${ICON.verificar}Verificar ticket</button>
-      <div class="verification-help"><span class="verification-icon">${ICON.verificar}</span><div><h3>Revisa antes de dar acceso</h3><p>El resultado mostrará los datos de la cita y el estado del ticket para que puedas confirmarlos.</p></div></div>
     </div>
   </section>
   <div id="vres" class="verification-result" role="status" aria-live="polite"><div class="verification-pending">${ICON.verificar}<div><b>Todo listo para verificar</b><p>Escanea un QR o ingresa un folio. El resultado aparecerá aquí.</p></div></div></div>
@@ -900,7 +906,7 @@ function vistaPlanesAdmin(){
   const ingreso = d().doctores.filter(x=>x.estado!=="pausada").reduce((s,x)=>s+Number(x.cuota||0),0);
   const pruebas = d().doctores.filter(x=>planDe(x).prueba);
   return `
-  <div class="head"><div><h1>Planes</h1><p>Lo que ofreces a cada médico. Lo que cambies aquí es lo que ven los médicos en "Mi plan".</p></div>
+  <div class="head"><div><h1>Planes</h1></div>
     <button type="button" class="btn btn-primary" data-plan-nuevo>${ICON.mas}Nuevo plan</button></div>
   ${pend.length?`<section class="panel"><div class="panel-h"><h2>Solicitudes de cambio de plan</h2><span class="chip warn">${pend.length} pendiente${pend.length>1?"s":""}</span></div><div class="rows">${pend.map(o=>{ const x=docById(o.doctorId); return `<div class="row" style="cursor:default;grid-template-columns:40px minmax(0,1fr) auto"><span class="avatar" style="--c:${esc(x?.color||"#888")};width:36px;height:36px;font-size:13px">${esc(iniciales(x?.nombre))}</span><span class="who"><b>${esc(x?.nombre||"Médico eliminado")}</b><small>${esc(planPorId(o.de).nombre)} → <b style="display:inline">${esc(planPorId(o.a).nombre)}</b> · ${dinero(planPorId(o.a).precio)}/mes · ${esc(fechaHora(o.fecha))}${o.nota?" · “"+esc(o.nota)+"”":""}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn btn-sm" data-sol-no="${esc(o.id)}">Rechazar</button><button type="button" class="btn btn-sm btn-primary" data-sol-si="${esc(o.id)}">Aprobar</button></span></div>`; }).join("")}</div></section>`:""}
   <div class="kpis">
@@ -1007,7 +1013,7 @@ function formPlan(p){
 function vistaBitacora(){
   const l = d().bitacora.slice(0,200);
   return `
-  <div class="head"><div><div class="eyebrow">Seguridad</div><h1>Bitácora</h1><p>Accesos, intentos fallidos y cambios hechos en la recepción (últimos 200).</p></div>
+  <div class="head"><div><div class="eyebrow">Seguridad</div><h1>Bitácora</h1></div>
 </div>
   <section class="panel log"><div class="rows">${l.length ? l.map(r=>`<div class="row"><span class="note num">${esc(fechaHora(r.fecha))}</span><span class="who"><b>${esc(r.accion)}</b><small>@${esc(r.usuario)}${r.detalle?" · "+esc(r.detalle):""}</small></span>${/fallido|bloque/i.test(r.accion+r.detalle)?'<span class="chip bad">Alerta</span>':'<span></span>'}</div>`).join("") : `<div class="empty"><b>Sin movimientos</b></div>`}</div></section>`;
 }
@@ -1233,7 +1239,7 @@ function ventanaPago(dt){
 const urlSala = id => `${location.origin}/sala.html?m=${encodeURIComponent(docById(id)?.salaToken||"")}`;
 function vistaSala(){
   const t = hoy();
-  return `<div class="head"><div><h1>Sala de espera</h1><p>Pantalla pública por médico: los pacientes ven su turno (número e iniciales) sin iniciar sesión. Ábrela en una TV o compártela por WhatsApp.</p></div></div>
+  return `<div class="head"><div><h1>Sala de espera</h1></div></div>
   <div class="docs">${d().doctores.map(x=>{ const hoyC=d().citas.filter(c=>c.doctorId===x.id && c.fecha===t && c.estado!=="cancelada"); const enC=hoyC.find(c=>c.enConsulta); return `
     <article class="panel doc">
       <div class="doc-top">${avatarDe(x)}<div style="min-width:0"><b>${esc(x.nombre)}</b><small>${esc(x.especialidad)}</small></div></div>
@@ -1243,6 +1249,8 @@ function vistaSala(){
 }
 
 /* ================= notificaciones (escritorio y celular) ================= */
+const NOTIF_OFF_KEY = "assistant:notif-off";
+const notifApagadas = () => { try{ return localStorage.getItem(NOTIF_OFF_KEY)==="1"; }catch(e){ return false; } };
 const Notif = (() => {
   const soportado = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
   const b64 = s => { const p="=".repeat((4-s.length%4)%4); const r=atob((s+p).replace(/-/g,"+").replace(/_/g,"/")); return Uint8Array.from(r, c=>c.charCodeAt(0)); };
@@ -1259,19 +1267,21 @@ const Notif = (() => {
     return "activo";
   }
   async function baja(){ try{ const reg = await navigator.serviceWorker.getRegistration(); const sub = await reg?.pushManager.getSubscription(); if(sub){ await Store.api("POST","/push/baja",{endpoint:sub.endpoint},{silencioso:true}); await sub.unsubscribe(); } }catch(e){} }
-  const estado = () => !soportado() ? "no" : Notification.permission==="granted" ? "activo" : Notification.permission==="denied" ? "denegado" : "pendiente";
+  const estado = () => !soportado() ? "no" : Notification.permission==="granted" ? (notifApagadas() ? "apagado" : "activo") : Notification.permission==="denied" ? "denegado" : "pendiente";
   return { suscribir, baja, estado, soportado, registrar };
 })();
 function botonNotif(){
   const e = Notif.estado();
-  const txt = e==="activo" ? "Notificaciones activas" : e==="denegado" ? "Notificaciones bloqueadas" : e==="no" ? (/iPhone|iPad/.test(navigator.userAgent) ? "Añade a inicio para avisos" : "Sin notificaciones") : "Activar notificaciones";
-  return `<button type="button" class="utility-button notification-control ${e}" data-notif title="${txt}" aria-label="${txt}">${ICON.campana}${e==="activo"?'<i aria-hidden="true"></i>':""}</button>`;
+  const txt = e==="activo" ? "Notificaciones activas · toca para desactivarlas" : e==="apagado" ? "Notificaciones desactivadas · toca para activarlas" : e==="denegado" ? "Notificaciones bloqueadas en el navegador" : e==="no" ? (/iPhone|iPad/.test(navigator.userAgent) ? "Añade a inicio para recibir avisos" : "Sin notificaciones") : "Activar notificaciones";
+  return `<button type="button" class="utility-button notification-control ${e}" data-notif title="${txt}" aria-label="${txt}" aria-pressed="${e==="activo"}"><span class="campana-ico">${e==="activo"?ICON.campana_on:ICON.campana_off}</span></button>`;
 }
 document.addEventListener("click", async e=>{
   if(e.target.closest("[data-notif]")){
     const est = Notif.estado();
     if(est==="no"){ return toast(/iPhone|iPad/.test(navigator.userAgent) ? "En iPhone: abre el sitio en Safari, toca Compartir → Agregar a inicio y entra desde ese ícono." : "Este navegador no admite notificaciones."); }
     if(est==="denegado") return toast("Las bloqueaste en el navegador. Actívalas en la configuración del sitio (candado junto a la dirección).");
+    if(est==="activo"){ try{ localStorage.setItem(NOTIF_OFF_KEY,"1"); }catch(_){} await Notif.baja(); toast("Notificaciones desactivadas"); if(S.usuario && $("#app")) pintarNav(); return; }
+    try{ localStorage.removeItem(NOTIF_OFF_KEY); }catch(_){}
     const r = await Notif.suscribir(true).catch(()=>"error");
     if(r==="activo"){ toast("Notificaciones activadas"); Store.api("POST","/push/prueba",{},{silencioso:true}).catch(()=>{}); } else if(r==="denegado") toast("No se dieron los permisos."); else toast("No se pudieron activar las notificaciones.");
     if(S.usuario && $("#app")) pintarNav();
@@ -1337,7 +1347,7 @@ function vistaMensajes(){
     const doc = docById(S.chatCon);
     if(doc) marcarLeidos(doc.id);
     return `
-    <div class="head"><div><h1>Mensajes</h1><p>Habla con cada médico sin salir del sistema.</p></div><button type="button" class="btn" id="chatAviso">${ICON.megafono}Aviso a todos</button></div>
+    <div class="head"><div><h1>Mensajes</h1></div><button type="button" class="btn" id="chatAviso">${ICON.megafono}Aviso a todos</button></div>
     <section class="chat panel ${doc?"con-hilo":""}">
       <aside class="chat-lista">
         <label class="chat-buscar"><input class="input" id="chatBusca" type="search" placeholder="Buscar médico" value="${esc(S.chatBusca)}" aria-label="Buscar conversación"></label>
@@ -1820,8 +1830,8 @@ function enlazar(){
   v.querySelectorAll("[data-ticket]").forEach(b=>b.addEventListener("click",()=>abrirTicket(b.dataset.ticket)));
   v.querySelectorAll("[data-nuevo-doc]").forEach(b=>b.addEventListener("click",()=>formDoctor()));
   v.querySelectorAll("[data-edit-doc]").forEach(b=>b.addEventListener("click",()=>formDoctor(docById(b.dataset.editDoc))));
-  v.querySelectorAll("[data-pago]").forEach(b=>b.addEventListener("click",()=>registrarPago(b.dataset.pago)));
-  v.querySelectorAll("[data-pausa]").forEach(b=>b.addEventListener("click",()=>pausar(b.dataset.pausa)));
+  v.querySelectorAll("[data-pago]").forEach(b=>b.addEventListener("click",()=>ventanaPagos(b.dataset.pago)));
+  v.querySelectorAll("[data-pausa]").forEach(b=>b.addEventListener("click",()=>pedirPausa(b.dataset.pausa)));
   v.querySelectorAll("[data-agdoc]").forEach(b=>b.addEventListener("click",()=>{ guardarBorrador(); S.ag={...S.ag, doctorId:b.dataset.agdoc,fecha:"",hora:"",scroll:0}; render(); }));
   { const tira=v.querySelector(".days"); if(tira && S.ag.scroll!=null){ tira.scrollLeft=S.ag.scroll; } }
   v.querySelectorAll("[data-agfecha]").forEach(b=>b.addEventListener("click",()=>{ guardarBorrador(); const tira=b.closest(".days"); S.ag.scroll = tira ? tira.scrollLeft : null; const y=window.scrollY; S.ag.fecha=b.dataset.agfecha; requestAnimationFrame(()=>window.scrollTo({top:y})); S.ag.mes=S.ag.fecha.slice(0,7)+"-01"; S.ag.hora=""; render(); }));
@@ -1901,17 +1911,179 @@ async function agendar(ev){
   S.ag.hora=""; render(); citaCreada(guardada);
 }
 
-function registrarPago(id){ intentar(()=>{
-  exigir("admin"); const x=docById(id); if(!x) return;
-  const base = x.proximoPago && x.proximoPago>hoy() ? x.proximoPago : hoy();
-  x.proximoPago=addMonths(base,1); x.estado="activa"; x.ultimoPago=hoy();
-  bitacora("Pago registrado", `${x.nombre} · ${dinero(x.cuota)} · siguiente ${x.proximoPago}`); Store.guardar(); render(); toast(`Pago registrado: ${x.nombre}`);
-}); }
-function pausar(id){ intentar(()=>{
-  exigir("admin"); const x=docById(id); if(!x) return;
-  x.estado = x.estado==="pausada" ? "activa" : "pausada";
-  bitacora(x.estado==="pausada"?"Suscripción pausada":"Suscripción reactivada", x.nombre); Store.guardar(); render(); toast(x.estado==="pausada"?"Suscripción pausada":"Suscripción reactivada");
-}); }
+/* ----- pagos de la mensualidad: sin pago electrónico, cada pago se registra con su evidencia ----- */
+const METODO_PAGO_TXT = { efectivo:"Efectivo", transferencia:"Transferencia bancaria" };
+const pagosDe = id => (d().pagos||[]).filter(p=>p.doctorId===id).sort((a,b)=>((b.fechaPago||"")+(b.registrado||"")).localeCompare((a.fechaPago||"")+(a.registrado||"")));
+function ventanaPagos(id, pagina=0){
+  try{ exigir("admin"); }catch(e){ return toast(e.message); }
+  const x = docById(id); if(!x) return;
+  const lista = pagosDe(id), POR = 4, paginas = Math.max(1, Math.ceil(lista.length/POR)); pagina = Math.min(Math.max(0,pagina), paginas-1);
+  const vis = lista.slice(pagina*POR, pagina*POR+POR), e = estadoSuscripcion(x), pl = planDe(x);
+  const total = lista.filter(p=>!p.anulado).reduce((s,p)=>s+(Number(p.monto)||0),0);
+  capa(`<div class="modal modal-pagos" role="dialog" aria-modal="true" aria-labelledby="pgsT">
+    <div class="modal-h"><div class="df-h"><h2 id="pgsT">Historial de pagos</h2><small>${esc(x.nombre)}</small></div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="modal-b pagos-b">
+      <dl class="pagos-resumen">
+        <div><dt>Estado</dt><dd><span class="chip ${e.cls}">${esc(e.txt)}</span></dd></div>
+        <div><dt>Plan</dt><dd>${esc(pl.nombre)} · <span class="num">${pl.prueba?"Gratis":dinero(x.cuota)}</span></dd></div>
+        <div><dt>Próximo pago</dt><dd class="num">${x.proximoPago?esc(fechaCorta(x.proximoPago)):"—"}</dd></div>
+        <div><dt>Total pagado</dt><dd class="num">${dinero(total)}</dd></div>
+      </dl>
+      <div class="pagos-lista">${vis.length ? vis.map(p=>`<button type="button" class="pago-fila ${p.anulado?"anulado":""}" data-ver-pago="${esc(p.id)}">
+          <img src="${esc(p.evidencia)}" alt="" class="pago-mini">
+          <span class="pago-info"><b>${esc(fechaLarga(p.fechaPago))}</b><small><span class="num">${esc(p.folio||"")}</span> · ${esc(METODO_PAGO_TXT[p.metodo]||p.metodo)}</small></span>
+          ${p.anulado?'<span class="chip bad">Anulado</span>':`<span class="chip ok">Cubre hasta ${esc(p.periodoHasta?fechaCorta(p.periodoHasta):"—")}</span>`}
+          <b class="num pago-monto">${dinero(p.monto)}</b></button>`).join("")
+        : `<div class="pagos-vacio">${ICON.recibo}<b>Sin pagos registrados</b><span>Registra el primer pago con la foto del efectivo o el comprobante de la transferencia.</span></div>`}</div>
+      ${paginas>1?`<div class="pagos-pag"><button type="button" class="btn btn-sm" id="pgAnt" ${pagina===0?"disabled":""}>Más recientes</button><span class="note num">${pagina+1} de ${paginas}</span><button type="button" class="btn btn-sm" id="pgSig" ${pagina>=paginas-1?"disabled":""}>Anteriores</button></div>`:""}
+    </div>
+    <div class="modal-f"><button type="button" class="btn" data-cerrar>Atrás</button><button type="button" class="btn btn-primary" id="pgNuevo">${ICON.mas}Registrar pago</button></div></div>`);
+  $("#pgNuevo").addEventListener("click",()=>formPago(id));
+  $("#pgAnt")?.addEventListener("click",()=>ventanaPagos(id,pagina-1));
+  $("#pgSig")?.addEventListener("click",()=>ventanaPagos(id,pagina+1));
+  document.querySelectorAll("#ov [data-ver-pago]").forEach(b=>b.addEventListener("click",()=>ticketPago(b.dataset.verPago)));
+}
+function formPago(id){
+  const x = docById(id); if(!x) return;
+  const base = x.proximoPago && x.proximoPago>hoy() ? x.proximoPago : hoy(), hasta = addMonths(base,1);
+  let evidencia = "", metodo = "efectivo";
+  capa(`<form class="modal modal-pago-form" id="fPg" role="dialog" aria-modal="true" aria-labelledby="fpT" novalidate>
+    <div class="modal-h"><div class="df-h"><h2 id="fpT">Registrar pago</h2><small>${esc(x.nombre)} · Plan ${esc(planDe(x).nombre)}</small></div><button type="button" class="x" data-atras aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="modal-b pago-form">
+      <div class="pago-campos">
+        <div class="field"><span>Forma de pago</span><div class="segmento" id="pgMet" role="radiogroup" aria-label="Forma de pago"><button type="button" role="radio" aria-checked="true" data-met="efectivo">${ICON.caja}Efectivo</button><button type="button" role="radio" aria-checked="false" data-met="transferencia">${ICON.enviar}Transferencia</button></div></div>
+        <div class="df-sub">
+          <label class="field" for="pgMonto"><span>Cantidad (MXN)</span><input class="input num" id="pgMonto" type="number" min="1" max="1000000" step="0.01" inputmode="decimal" value="${esc(x.cuota||"")}"></label>
+          <label class="field" for="pgFecha"><span>Fecha de pago</span><input class="input" id="pgFecha" type="date" max="${hoy()}" value="${hoy()}"></label>
+        </div>
+        <label class="field" for="pgRef" id="pgRefBox" hidden><span>Referencia o clave de rastreo (opcional)</span><input class="input mono" id="pgRef" maxlength="40" autocomplete="off"></label>
+        <label class="field" for="pgNota"><span>Nota (opcional)</span><input class="input" id="pgNota" maxlength="160" autocomplete="off"></label>
+        <p class="pago-cubre">${ICON.agenda}<span>Al guardar, la mensualidad quedará cubierta hasta el <b>${esc(fechaLarga(hasta))}</b>.</span></p>
+      </div>
+      <div class="pago-evidencia">
+        <span class="pago-ev-t" id="pgEvT">Foto del efectivo</span>
+        <label class="pago-drop" for="pgArch" id="pgDrop"><input type="file" id="pgArch" accept="image/jpeg,image/png,image/webp"><span class="pago-drop-vacio" id="pgVacio">${ICON.camara}<b>Tomar o subir foto</b><small>JPG, PNG o WEBP · máximo 12 MB</small></span><img id="pgPrev" alt="Vista previa de la evidencia" hidden></label>
+      </div>
+    </div>
+    <div class="modal-f doc-acciones"><span class="note df-msg" id="pgMsg" role="status"></span><div class="df-botones"><button type="button" class="btn" data-atras>Atrás</button><button type="submit" class="btn btn-primary">Guardar pago</button></div></div>
+  </form>`, {fijo:true});
+  const form=$("#fPg"), msg=$("#pgMsg"), err=m=>{ msg.textContent=m; msg.style.color="var(--bad)"; };
+  const huella = () => [...form.querySelectorAll("input:not([type=file])")].map(i=>i.value).join("|")+metodo+evidencia.length;
+  const inicial = huella();
+  const volver = () => ventanaPagos(id);
+  form.querySelectorAll("[data-atras]").forEach(b=>b.addEventListener("click",()=> huella()===inicial ? volver() : confirmarSeguro({ titulo:"¿Salir sin guardar?", html:`<p style="margin:0">El pago no se registrará y se perderá lo que capturaste.</p>`, ok:"Salir sin guardar", cancelar:"Seguir editando", peligro:true }, ()=>{ volver(); })));
+  $("#pgMet").addEventListener("click",ev=>{ const b=ev.target.closest("[data-met]"); if(!b) return; metodo=b.dataset.met;
+    $("#pgMet").querySelectorAll("[data-met]").forEach(o=>o.setAttribute("aria-checked", String(o===b)));
+    $("#pgRefBox").hidden = metodo!=="transferencia";
+    $("#pgEvT").textContent = metodo==="efectivo" ? "Foto del efectivo" : "Comprobante de la transferencia";
+    $("#pgVacio").querySelector("b").textContent = metodo==="efectivo" ? "Tomar o subir foto" : "Subir comprobante"; });
+  $("#pgArch").addEventListener("change", async ev=>{ const f=ev.target.files?.[0]; if(!f) return;
+    try{ evidencia = await reducirImagen(f, 1400, 1400, .78); $("#pgPrev").src=evidencia; $("#pgPrev").hidden=false; $("#pgVacio").hidden=true; $("#pgDrop").classList.add("con-imagen"); msg.textContent=""; }
+    catch(e2){ err(e2.message||"No se pudo leer la imagen."); } finally { ev.target.value=""; } });
+  form.addEventListener("submit", ev=>{
+    ev.preventDefault();
+    const monto = Math.round((Number($("#pgMonto").value)||0)*100)/100, fecha=$("#pgFecha").value;
+    if(!(monto>0) || monto>1000000) return err("Escribe una cantidad válida.");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha>hoy()) return err("La fecha de pago no puede ser futura.");
+    if(!evidencia) return err(metodo==="efectivo" ? "Agrega la foto del efectivo." : "Agrega el comprobante de la transferencia.");
+    msg.textContent="";
+    const ref=limpiar($("#pgRef").value,40), nota=limpiar($("#pgNota").value,160);
+    confirmarSeguro({ titulo:"¿Registrar el pago?", html:`<ul class="cambios"><li><span>Médico</span><b>${esc(x.nombre)}</b></li><li><span>Cantidad</span><b class="num">${dinero(monto)} MXN</b></li><li><span>Forma de pago</span><b>${esc(METODO_PAGO_TXT[metodo])}</b></li><li><span>Fecha de pago</span><b>${esc(fechaLarga(fecha))}</b></li><li><span>Cubre hasta</span><b>${esc(fechaLarga(hasta))}</b></li></ul>${x.estado==="pausada"?`<p class="note" style="margin:10px 0 0">La suscripción está pausada y se reactivará.</p>`:""}`, ok:"Estoy seguro", cancelar:"Cancelar" }, async()=>{
+      exigir("admin");
+      const p = { id:"pg-"+randHex(6), doctorId:id, monto, metodo, fechaPago:fecha, referencia:metodo==="transferencia"?ref:"", nota, evidencia, periodoHasta:hasta, periodoAnterior:x.proximoPago||null };
+      d().pagos.push(p);
+      x.proximoPago=hasta; x.ultimoPago=fecha; if(x.estado==="pausada"){ delete x.motivoPausa; delete x.pausadaEn; } x.estado="activa";
+      if(!(await Store.guardar())) return false;
+      bitacora("Pago registrado", `${x.nombre} · ${dinero(monto)} · ${METODO_PAGO_TXT[metodo]} · cubre hasta ${hasta}`);
+      render(); ticketPago(p.id); toast("Pago registrado");
+    });
+  });
+}
+function ticketPago(pid){
+  const p = (d().pagos||[]).find(o=>o.id===pid); if(!p) return;
+  const x = docById(p.doctorId) || { nombre:p.medico };
+  const evT = p.metodo==="efectivo" ? "Foto del efectivo" : "Comprobante de la transferencia";
+  const filas = [["Médico", x.nombre||p.medico||"—"], ["Plan", p.plan?planPorId(p.plan).nombre:"—"], ["Fecha de pago", fechaLarga(p.fechaPago)], ["Forma de pago", METODO_PAGO_TXT[p.metodo]||p.metodo], ...(p.referencia?[["Referencia", p.referencia]]:[]), ["Cubre hasta", p.periodoHasta?fechaLarga(p.periodoHasta):"—"], ["Registró", `@${p.registradoPor||S.usuario?.usuario||""} · ${p.registrado?fechaHora(p.registrado):""}`], ...(p.nota?[["Nota", p.nota]]:[])];
+  capa(`<div class="modal modal-tk-pago" role="dialog" aria-modal="true" aria-labelledby="tpT">
+    <div class="modal-h"><div class="df-h"><h2 id="tpT">Comprobante de pago</h2><small>${esc(x.nombre||"")}</small></div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="modal-b tk-pago-b" id="tkPagoTodo">
+      <article class="tk-pago ${p.anulado?"anulado":""}">
+        <header class="tk-pago-top"><span class="tk-marca"><img src="assets/logo-a-negro.png" alt=""><b>ASSISTANT</b></span><span class="tk-folio num">${esc(p.folio||"")}</span></header>
+        <div class="tk-pago-monto"><small>Pago de mensualidad</small><b class="num">${dinero(p.monto)}<i> MXN</i></b></div>
+        <dl class="tk-pago-filas">${filas.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+        ${p.anulado?`<div class="tk-sello">ANULADO<small>${esc(p.motivoAnulacion||"")}</small></div>`:""}
+        <footer class="tk-pago-pie">Comprobante interno de Assistant · no es una factura fiscal</footer>
+      </article>
+      <figure class="tk-evidencia"><img src="${esc(p.evidencia)}" alt="${evT}"><figcaption>${evT}</figcaption></figure>
+    </div>
+    <div class="modal-f"><button type="button" class="btn" id="tpAtras">Atrás</button>${p.anulado?"":`<button type="button" class="btn btn-danger" id="tpAnular">Anular</button>`}<button type="button" class="btn" id="tpPng">${ICON.png}Imagen</button><button type="button" class="btn btn-primary" id="tpPdf">${ICON.pdf}PDF</button></div></div>`);
+  $("#tpAtras").addEventListener("click",()=>ventanaPagos(p.doctorId));
+  $("#tpPdf").addEventListener("click",()=>{ try{ pdfPago(p); }catch(e){ toast("No se pudo generar el PDF."); } });
+  $("#tpPng").addEventListener("click", async()=>{ try{ const cv = await html2canvas($("#tkPagoTodo"),{scale:2,backgroundColor:"#ffffff",logging:false}); cv.toBlob(b=>descargar(`Comprobante ${p.folio||p.id}.png`, b), "image/png"); }catch(e){ toast("No se pudo generar la imagen."); } });
+  $("#tpAnular")?.addEventListener("click",()=>{
+    const revierte = x.proximoPago && x.proximoPago===p.periodoHasta;
+    confirmarSeguro({ titulo:"Anular pago", html:`<p style="margin:0">El pago <b class="num">${esc(p.folio||"")}</b> de <b class="num">${dinero(p.monto)}</b> quedará marcado como anulado; no se borra del historial.${revierte?` El próximo pago regresará al <b>${esc(p.periodoAnterior?fechaLarga(p.periodoAnterior):"día de hoy")}</b>.`:""}</p>`, ok:"Anular pago", cancelar:"Atrás", peligro:true, campoMotivo:"Motivo de la anulación" }, async motivo=>{
+      exigir("admin");
+      p.anulado=true; p.motivoAnulacion=motivo;
+      if(revierte){ x.proximoPago = p.periodoAnterior || hoy(); }
+      if(!(await Store.guardar())) return false;
+      bitacora("Pago anulado", `${x.nombre} · ${p.folio||p.id} · ${motivo}`); render(); ticketPago(pid); toast("Pago anulado");
+    });
+  });
+}
+function pdfPago(p){
+  const { jsPDF } = window.jspdf, x = docById(p.doctorId) || { nombre:p.medico };
+  const pdf = new jsPDF({unit:"mm", format:"letter"}), W=215.9, H=279.4, M=20;
+  pdf.setProperties({title:`Comprobante ${p.folio||""}`, creator:"Assistant"});
+  if(MARCA_PNG) pdf.addImage(MARCA_PNG,"PNG",M,16,12,12.3);
+  pdf.setTextColor(12,12,12); pdf.setFont("helvetica","bold"); pdf.setFontSize(16); pdf.text("Assistant", M+16, 22);
+  pdf.setFont("helvetica","normal"); pdf.setFontSize(9.5); pdf.setTextColor(105,105,105); pdf.text(`${EMPRESA.razon} · Tel. ${EMPRESA.telefono}`, M+16, 27.5);
+  pdf.setDrawColor(12,12,12); pdf.setLineWidth(.6); pdf.line(M,34,W-M,34); pdf.setLineWidth(.2);
+  pdf.setTextColor(12,12,12); pdf.setFont("helvetica","bold"); pdf.setFontSize(14); pdf.text("Comprobante de pago", M, 45);
+  pdf.setFont("helvetica","normal"); pdf.setFontSize(10); pdf.setTextColor(105,105,105); pdf.text(`Folio ${p.folio||""}`, M, 51);
+  pdf.setFont("helvetica","bold"); pdf.setFontSize(22); pdf.setTextColor(12,12,12); pdf.text(`${dinero(p.monto)} MXN`, W-M, 48, {align:"right"});
+  let y=64; pdf.setFontSize(10.5);
+  const filas = [["Médico", x.nombre||p.medico||""], ["Fecha de pago", fechaLarga(p.fechaPago)], ["Forma de pago", METODO_PAGO_TXT[p.metodo]||p.metodo], ...(p.referencia?[["Referencia", p.referencia]]:[]), ["Cubre hasta", p.periodoHasta?fechaLarga(p.periodoHasta):"—"], ["Registró", `@${p.registradoPor||""} · ${p.registrado?fechaHora(p.registrado):""}`], ...(p.nota?[["Nota", p.nota]]:[])];
+  for(const [k,v] of filas){ pdf.setFont("helvetica","normal"); pdf.setTextColor(105,105,105); pdf.text(k, M, y); pdf.setTextColor(12,12,12); const t=pdf.splitTextToSize(String(v), W-2*M-42); pdf.text(t, M+42, y); y+=7*t.length+1; }
+  if(p.anulado){ pdf.setTextColor(185,28,28); pdf.setFont("helvetica","bold"); pdf.text(`ANULADO · ${p.motivoAnulacion||""}`, M, y+2); y+=9; }
+  y+=4; pdf.setFont("helvetica","bold"); pdf.setTextColor(12,12,12); pdf.setFontSize(10.5); pdf.text(p.metodo==="efectivo"?"Foto del efectivo":"Comprobante de la transferencia", M, y); y+=4;
+  try{ const pr = pdf.getImageProperties(p.evidencia), maxW=W-2*M, maxH=H-y-24, k=Math.min(maxW/pr.width, maxH/pr.height); pdf.addImage(p.evidencia, pr.fileType||"JPEG", M, y, pr.width*k, pr.height*k); }catch(e){}
+  pdf.setFont("helvetica","normal"); pdf.setFontSize(7.5); pdf.setTextColor(105,105,105); pdf.text("Comprobante interno de Assistant · no es una factura fiscal", M, H-12);
+  descargar(`Comprobante ${p.folio||p.id} ${x.nombre||""}.pdf`, pdf.output("blob"));
+}
+
+/* ----- pausar / reactivar con validación ----- */
+function pedirPausa(id){
+  try{ exigir("admin"); }catch(e){ return toast(e.message); }
+  const x = docById(id); if(!x) return;
+  if(x.estado==="pausada") return confirmarSeguro({ titulo:"Reactivar suscripción", html:`<p style="margin:0">${esc(x.nombre)}${tieneAdmin(x)?" y su secretaria":""} podrán entrar de nuevo y se podrán agendar citas nuevas.</p>${x.motivoPausa?`<p class="note" style="margin:8px 0 0">Se pausó por: ${esc(x.motivoPausa)}</p>`:""}`, ok:"Reactivar", cancelar:"Atrás" }, ()=>aplicarPausa(id, false));
+  const n = d().citas.filter(c=>c.doctorId===id && c.estado==="confirmada" && c.fecha>=hoy()).length;
+  capa(`<form class="modal flotante modal-pausa" id="fPausa" role="dialog" aria-modal="true" aria-labelledby="paT" novalidate>
+    <div class="modal-h"><div class="df-h"><h2 id="paT">Pausar suscripción</h2><small>${esc(x.nombre)}</small></div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="modal-b">
+      <ul class="pausa-efectos">
+        <li>${ICON.candado}<span>${esc(x.nombre)}${tieneAdmin(x)?" y su secretaria":""} no podrán entrar a Assistant.</span></li>
+        <li>${ICON.agendar}<span>No se podrán agendar citas nuevas.</span></li>
+        <li>${ICON.citas}<span>${n?`Sus <b class="num">${n}</b> cita${n>1?"s":""} confirmada${n>1?"s":""} se respeta${n>1?"n":""}.`:"No tiene citas próximas."}</span></li>
+      </ul>
+      <label class="field" for="paMot"><span>Motivo</span><select class="input" id="paMot"><option value="">Elige un motivo</option><option>Falta de pago</option><option>Lo solicitó el médico</option><option>Vacaciones o ausencia</option><option value="otro">Otro</option></select></label>
+      <label class="field" for="paDet" id="paDetBox" hidden><span>Describe el motivo</span><input class="input" id="paDet" maxlength="120" autocomplete="off"></label>
+      <label class="check-confirma"><input type="checkbox" id="paOk"><span>Confirmo que quiero pausar a ${esc(x.nombre)}</span></label>
+    </div>
+    <div class="modal-f"><button type="button" class="btn" data-cerrar>Atrás</button><button type="submit" class="btn btn-danger" id="paGo" disabled>Pausar suscripción</button></div></form>`, {fijo:true});
+  const revisar=()=>{ const m=$("#paMot").value; $("#paDetBox").hidden = m!=="otro"; $("#paGo").disabled = !($("#paOk").checked && m && (m!=="otro" || limpiar($("#paDet").value,120).length>=5)); };
+  ["change","input"].forEach(ev=>$("#fPausa").addEventListener(ev, revisar));
+  $("#fPausa").addEventListener("submit", async ev=>{ ev.preventDefault(); revisar(); if($("#paGo").disabled) return; const m=$("#paMot").value; $("#paGo").disabled=true; if(await aplicarPausa(id, true, m==="otro"?limpiar($("#paDet").value,120):m)===false) $("#paGo").disabled=false; });
+}
+async function aplicarPausa(id, pausar, motivo=""){
+  try{ exigir("admin"); }catch(e){ toast(e.message); return false; }
+  const x = docById(id); if(!x) return false;
+  x.estado = pausar ? "pausada" : "activa";
+  if(pausar){ x.motivoPausa = motivo; x.pausadaEn = hoy(); } else { delete x.motivoPausa; delete x.pausadaEn; }
+  if(!(await Store.guardar())) return false;
+  bitacora(pausar?"Suscripción pausada":"Suscripción reactivada", `${x.nombre}${motivo?` · ${motivo}`:""}`);
+  cerrarCapa(); render(); toast(pausar?"Suscripción pausada":"Suscripción reactivada");
+}
 function cambiarEstadoCita(id, estado){ intentar(()=>{
   const c=d().citas.find(o=>o.id===id); if(!c) return;
   if(estado==="atendida") exigir("medico", c.doctorId); else exigir("agenda", c.doctorId);
@@ -1923,17 +2095,47 @@ function cambiarEstadoCita(id, estado){ intentar(()=>{
 
 /* ================= capas ================= */
 let focoPrevio=null;
-function capa(html){
+function capa(html, opc={}){
   focoPrevio=document.activeElement;
-  $("#layer").innerHTML = `<div class="overlay" id="ov">${html}</div>`; const ov=$("#ov");
-  ov.addEventListener("click",e=>{ if(e.target===ov) cerrarCapa(); }); ov.querySelectorAll("[data-cerrar]").forEach(b=>b.addEventListener("click",cerrarCapa));
+  $("#layer").innerHTML = `<div class="overlay${opc.fijo?" fijo":""}" id="ov">${html}</div>`; const ov=$("#ov");
+  // las ventanas con datos capturados (fijo) no se cierran al tocar fuera
+  ov.addEventListener("click",e=>{ if(e.target===ov && !opc.fijo) cerrarCapa(); }); ov.querySelectorAll("[data-cerrar]").forEach(b=>b.addEventListener("click",cerrarCapa));
   document.body.style.overflow="hidden";
   mejorarSelects(ov);
   mejorarArchivos(ov);
   setTimeout(()=>ov.querySelector("input,select,textarea,button:not(.x)")?.focus(),40);
 }
-function cerrarCapa(){ $("#layer").innerHTML=""; document.body.style.overflow=""; focoPrevio?.focus?.(); }
-document.addEventListener("keydown",e=>{ if(e.key!=="Escape") return; if(selAbierto){ cerrarSel(); return; } if($("#ov")) cerrarCapa(); });
+function cerrarCapa(){ cerrarSobre(); $("#layer").innerHTML=""; document.body.style.overflow=""; focoPrevio?.focus?.(); }
+document.addEventListener("keydown",e=>{ if(e.key!=="Escape") return; if(selAbierto){ cerrarSel(); return; } if($("#ov2")){ cerrarSobre(); return; } if($("#ov")){ const at=$("#ov.fijo [data-atras]"); at ? at.click() : cerrarCapa(); } });
+/* Segunda capa: confirmaciones encima de un formulario abierto, sin perder lo capturado */
+function sobre(html){
+  let l=$("#layer2"); if(!l){ l=document.createElement("div"); l.id="layer2"; document.body.appendChild(l); }
+  l.innerHTML=`<div class="overlay overlay-sobre" id="ov2">${html}</div>`; const ov=$("#ov2");
+  ov.querySelectorAll("[data-cerrar2]").forEach(b=>b.addEventListener("click",cerrarSobre));
+  document.body.style.overflow="hidden";
+  setTimeout(()=>(ov.querySelector("input,textarea")||ov.querySelector(".modal-f .btn:last-child"))?.focus(),40);
+  return ov;
+}
+function cerrarSobre(){ const l=$("#layer2"); if(l) l.innerHTML=""; if(!$("#ov")) document.body.style.overflow=""; }
+/* Confirmación con validación: palabra a escribir (p. ej. ELIMINAR) o motivo obligatorio.
+   Si la acción devuelve false, la ventana sigue abierta para reintentar. */
+function confirmarSeguro({titulo, html="", ok="Estoy seguro", cancelar="Cancelar", peligro=false, palabra="", campoMotivo=""}, accion){
+  const ov = sobre(`<div class="modal flotante confirma" role="alertdialog" aria-modal="true" aria-labelledby="c2T"><div class="modal-h"><h2 id="c2T">${esc(titulo)}</h2><button type="button" class="x" data-cerrar2 aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="modal-b">${html}${palabra?`<label class="field" for="c2Pal"><span>Escribe <b class="mono">${esc(palabra)}</b> para confirmar</span><input class="input mono" id="c2Pal" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20"></label>`:""}${campoMotivo?`<label class="field" for="c2Mot"><span>${esc(campoMotivo)}</span><input class="input" id="c2Mot" maxlength="160" autocomplete="off"></label>`:""}<p class="note c2-err" id="c2Err" role="alert" hidden></p></div>
+    <div class="modal-f"><button type="button" class="btn" data-cerrar2>${esc(cancelar)}</button><button type="button" class="btn ${peligro?"btn-danger":"btn-primary"}" id="c2Ok" ${palabra?"disabled":""}>${esc(ok)}</button></div></div>`);
+  const okB=ov.querySelector("#c2Ok"), pal=ov.querySelector("#c2Pal"), mot=ov.querySelector("#c2Mot"), er=ov.querySelector("#c2Err");
+  pal?.addEventListener("input",()=>{ okB.disabled = pal.value.trim()!==palabra; });
+  ov.querySelectorAll("input").forEach(i=>i.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); if(!okB.disabled) okB.click(); } }));
+  okB.addEventListener("click", async ()=>{
+    if(pal && pal.value.trim()!==palabra) return;
+    const motivo = mot ? limpiar(mot.value,160) : undefined;
+    if(mot && motivo.length<5){ er.textContent="Escribe el motivo (mínimo 5 caracteres)."; er.hidden=false; mot.focus(); return; }
+    okB.disabled=true;
+    let r; try{ r = await accion(motivo); }catch(e){ r=false; toast(e.message||"No se pudo completar la acción."); }
+    if(r===false){ okB.disabled=false; return; }
+    cerrarSobre();
+  });
+}
 function confirmar(titulo, texto, accion, peligro){
   capa(`<div class="modal flotante" role="dialog" aria-modal="true" aria-labelledby="cfT" style="width:min(460px,100%)"><div class="modal-h"><h2 id="cfT">${esc(titulo)}</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div><div class="modal-b"><p style="margin:0">${esc(texto)}</p></div><div class="modal-f"><button type="button" class="btn" data-cerrar>Volver</button><button type="button" class="btn ${peligro?"btn-danger":"btn-primary"}" id="cfOk">Confirmar</button></div></div>`);
   $("#cfOk").addEventListener("click",()=>{ cerrarCapa(); accion(); });
@@ -2102,15 +2304,23 @@ async function verificar(){
 }
 
 /* ----- alta / edición de médico y su cuenta ----- */
+const ETQ_DOC = { nombre:"Nombre", especialidad:"Especialidad", cedula:"Cédula profesional", telefono:"Teléfono", email:"Correo", costoConsulta:"Costo de consulta", consultorio:"Consultorio", direccion:"Dirección", plan:"Plan", cuota:"Cuota mensual", proximoPago:"Próximo pago" };
+function cambiosDoctor(x, datos){
+  const fmt = (k,v) => v===""||v==null ? "(vacío)" : k==="plan" ? planPorId(v).nombre : (k==="cuota"||k==="costoConsulta") ? dinero(v) : k==="proximoPago" ? fechaCorta(v) : String(v);
+  const out = Object.keys(ETQ_DOC).filter(k=>String(x[k]??"")!==String(datos[k]??"")).map(k=>[ETQ_DOC[k], fmt(k, datos[k])]);
+  const a=x.horario||{}, b=datos.horario;
+  if([...(a.dias||[])].sort().join()!==[...b.dias].sort().join() || a.inicio!==b.inicio || a.fin!==b.fin || Number(a.duracion)!==Number(b.duracion)) out.push(["Horario", `${textoHorario({horario:b})} · ${b.duracion} min`]);
+  return out;
+}
 function formDoctor(x){
   try{ exigir("admin"); }catch(e){ return toast(e.message); }
   const e = x || { nombre:"", especialidad:"", cedula:"", telefono:"", email:"", consultorio:"", direccion:"", costoConsulta:"", plan:"prueba", cuota:0, proximoPago:null, color:COLORES[d().doctores.length%COLORES.length], horario:{dias:[1,2,3,4,5], inicio:"09:00", fin:"17:00", duracion:30} };
   const u = x ? d().usuarios.find(o=>o.doctorId===x.id && o.rol!=="recepcion") : null;
-  const sugerido = x ? "" : "";
-  capa(`<form class="modal" id="fDoc" role="dialog" aria-modal="true" aria-labelledby="dT" novalidate>
-    <div class="modal-h"><h2 id="dT">${x?"Editar médico":"Nuevo suscriptor"}</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
-    <div class="modal-b">
-      <div class="grid2">
+  const caja = (titulo, cuerpo, clase="") => `<fieldset class="df-box ${clase}"><legend>${titulo}</legend>${cuerpo}</fieldset>`;
+  capa(`<form class="modal modal-doc" id="fDoc" role="dialog" aria-modal="true" aria-labelledby="dT" novalidate>
+    <div class="modal-h"><div class="df-h"><h2 id="dT">${x?"Editar médico":"Nuevo suscriptor"}</h2>${x?`<small>${esc(x.nombre)}</small>`:""}</div><button type="button" class="x" data-atras aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="modal-b doc-form">
+      ${caja("Datos del médico", `<div class="df-grid">
         <label class="field" for="dNombre"><span>Nombre</span><input class="input" id="dNombre" maxlength="80" value="${esc(e.nombre)}" placeholder="Dra. Ana López"></label>
         <label class="field" for="dEsp"><span>Especialidad</span><input class="input" id="dEsp" maxlength="60" value="${esc(e.especialidad)}" placeholder="Medicina general"></label>
         <label class="field" for="dCed"><span>Cédula profesional</span><input class="input" id="dCed" maxlength="12" inputmode="numeric" value="${esc(e.cedula||"")}"></label>
@@ -2119,40 +2329,46 @@ function formDoctor(x){
         <label class="field" for="dCosto"><span>Costo de consulta (MXN)</span><input class="input" id="dCosto" value="${esc(e.costoConsulta||"")}" type="number" min="0" max="100000"></label>
         <label class="field" for="dCons"><span>Consultorio</span><input class="input" id="dCons" maxlength="90" value="${esc(e.consultorio)}" placeholder="Torre Médica, consultorio 304"></label>
         <label class="field" for="dDir"><span>Dirección</span><input class="input" id="dDir" maxlength="120" value="${esc(e.direccion||"")}" placeholder="Calle, número, colonia, ciudad"></label>
-      </div>
-      <fieldset style="border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;margin:0;min-width:0"><legend style="padding:0 6px;font-weight:700">Horario de atención</legend>
-        <div class="pick" id="dDias">${[1,2,3,4,5,6,0].map(n=>`<button type="button" data-dia="${n}" aria-pressed="${(e.horario.dias||[]).includes(n)}" style="font-family:var(--f-body)">${DIAS[n]}</button>`).join("")}</div>
-        <div class="grid3"><label class="field" for="dIni"><span>Desde</span><input class="input" id="dIni" type="time" value="${esc(e.horario.inicio)}"></label><label class="field" for="dFin"><span>Hasta</span><input class="input" id="dFin" type="time" value="${esc(e.horario.fin)}"></label><label class="field" for="dDur"><span>Duración</span><select class="input" id="dDur">${[15,20,30,45,60].map(m=>`<option value="${m}" ${Number(e.horario.duracion)===m?"selected":""}>${m} min</option>`).join("")}</select></label></div>
-      </fieldset>
-      <fieldset style="border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;margin:0;min-width:0"><legend style="padding:0 6px;font-weight:700">Mensualidad</legend>
-        <div class="grid3">
-          <label class="field" for="dPlan"><span>Plan</span><select class="input" id="dPlan">${planes().filter(p=>p.activo||p.id===e.plan).map(p=>`<option value="${esc(p.id)}" ${e.plan===p.id?"selected":""}>${esc(p.nombre)}${p.prueba?` · ${p.dias||7} días`:` · ${dinero(p.precio)}`}</option>`).join("")}</select></label>
+      </div>`, "df-datos")}
+      ${caja("Horario de atención", `<div class="pick" id="dDias">${[1,2,3,4,5,6,0].map(n=>`<button type="button" data-dia="${n}" aria-pressed="${(e.horario.dias||[]).includes(n)}" style="font-family:var(--f-body)">${DIAS[n]}</button>`).join("")}</div>
+        <div class="df-sub"><label class="field" for="dIni"><span>Desde</span><input class="input" id="dIni" type="time" value="${esc(e.horario.inicio)}"></label><label class="field" for="dFin"><span>Hasta</span><input class="input" id="dFin" type="time" value="${esc(e.horario.fin)}"></label><label class="field" for="dDur"><span>Duración</span><select class="input" id="dDur">${[15,20,30,45,60].map(m=>`<option value="${m}" ${Number(e.horario.duracion)===m?"selected":""}>${m} min</option>`).join("")}</select></label></div>`)}
+      ${caja("Mensualidad", `<div class="df-sub">
+          <label class="field df-ancho" for="dPlan"><span>Plan</span><select class="input" id="dPlan">${planes().filter(p=>p.activo||p.id===e.plan).map(p=>`<option value="${esc(p.id)}" ${e.plan===p.id?"selected":""}>${esc(p.nombre)}${p.prueba?` · ${p.dias||7} días`:` · ${dinero(p.precio)}`}</option>`).join("")}</select></label>
           <label class="field" for="dCuota"><span>Cuota mensual</span><input class="input" id="dCuota" type="number" min="0" max="100000" value="${esc(e.cuota)}"></label>
           <label class="field" for="dPago"><span>Próximo pago</span><input class="input" id="dPago" type="date" value="${esc(e.proximoPago||"")}"></label>
-        </div>
-      </fieldset>
-      <fieldset style="border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;margin:0;min-width:0"><legend style="padding:0 6px;font-weight:700">Cuenta de acceso del médico</legend>
-        ${u ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="chip ${u.activo?"ok":"bad"}">@${esc(u.usuario)} · ${u.activo?"activa":"desactivada"}</span><span class="note">Último acceso: ${u.ultimoAcceso?esc(fechaHora(u.ultimoAcceso)):"nunca"}</span></div>
+        </div>`)}
+      ${caja("Cuenta de acceso", u ? `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="chip ${u.activo?"ok":"bad"}">@${esc(u.usuario)} · ${u.activo?"activa":"desactivada"}</span><span class="note">Último acceso: ${u.ultimoAcceso?esc(fechaHora(u.ultimoAcceso)):"nunca"}</span></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-sm" id="dReset">Generar contraseña temporal</button><button type="button" class="btn btn-sm" id="dToggle">${u.activo?"Desactivar acceso":"Reactivar acceso"}</button></div>
               <div id="dCred"></div>`
-            : `<div class="grid2"><label class="field" for="dUser"><span>Usuario</span><input class="input mono" id="dUser" maxlength="32" autocapitalize="none" spellcheck="false" placeholder="dra.lopez"></label>
-               <label class="field" for="dPass"><span>Contraseña temporal</span><input class="input mono" id="dPass" maxlength="64" value="${esc(passwordTemporal())}"></label></div>
-               <p class="note" style="margin:0">El médico deberá cambiarla en su primer acceso. Usuario: 4 a 32 letras minúsculas, números, punto, guion.</p>`}
-      </fieldset>
+            : `<label class="field" for="dUser"><span>Usuario</span><input class="input mono" id="dUser" maxlength="32" autocapitalize="none" spellcheck="false" placeholder="dra.lopez"></label>
+               <label class="field" for="dPass"><span>Contraseña temporal</span><input class="input mono" id="dPass" maxlength="64" value="${esc(passwordTemporal())}"></label>
+               <p class="note" style="margin:0">La cambiará en su primer acceso.</p>`)}
     </div>
-    <div class="modal-f">${x?`<button type="button" class="btn btn-danger" id="dDel" style="margin-right:auto">Eliminar</button>`:""}<span class="note" id="dMsg" role="status" style="align-self:center"></span><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primary">${x?"Guardar cambios":"Crear perfil y cuenta"}</button></div>
-  </form>`);
+    <div class="modal-f doc-acciones"><span class="note df-msg" id="dMsg" role="status"></span><div class="df-botones"><button type="button" class="btn" data-atras>Atrás</button>${x?`<button type="button" class="btn btn-danger" id="dDel">Eliminar médico</button>`:""}<button type="submit" class="btn btn-primary">${x?"Guardar cambios":"Crear perfil y cuenta"}</button></div></div>
+  </form>`, {fijo:true});
+  const form = $("#fDoc");
+  const huella = () => [...form.querySelectorAll("input,select")].map(i=>i.value).join("|") + [...form.querySelectorAll("#dDias [aria-pressed]")].map(b=>b.getAttribute("aria-pressed")).join("");
+  const inicial = huella();
+  const salir = () => huella()===inicial ? cerrarCapa() : confirmarSeguro({ titulo:"¿Salir sin guardar?", html:`<p style="margin:0">Lo que escribiste en este formulario se perderá.</p>`, ok:"Salir sin guardar", cancelar:"Seguir editando", peligro:true }, ()=>{ cerrarCapa(); });
+  form.querySelectorAll("[data-atras]").forEach(b=>b.addEventListener("click", salir));
   $("#dDias").addEventListener("click",ev=>{ const b=ev.target.closest("[data-dia]"); if(b) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed")!=="true")); });
   $("#dPlan").addEventListener("change",ev=>{ const p=planPorId(ev.target.value); $("#dCuota").value = p.precio; $("#dPago").value = p.prueba ? "" : ($("#dPago").value || addMonths(hoy(),1)); });
   $("#dUser")?.addEventListener("input",ev=>{ ev.target.value = ev.target.value.toLowerCase().replace(/[^a-z0-9._-]/g,""); });
   $("#dReset")?.addEventListener("click", async()=>{
     try{ const r = await Store.api("POST",`/usuarios/${encodeURIComponent(u.id)}/reset`); mostrarCredenciales($("#dCred"), r.usuario, r.password); }catch(e){ toast(e.message); }
   });
-  $("#dToggle")?.addEventListener("click", async()=>{ try{ await Store.api("PUT",`/usuarios/${encodeURIComponent(u.id)}`,{activo:!u.activo}); await Store.cargar(); cerrarCapa(); render(); toast(!u.activo?"Acceso reactivado":"Acceso desactivado"); }catch(e){ toast(e.message); } });
-  $("#dDel")?.addEventListener("click",()=>{ const n=d().citas.filter(c=>c.doctorId===x.id && c.estado==="confirmada" && c.fecha>=hoy()).length;
-    if(n) return confirmar("No se puede eliminar", `${x.nombre} tiene ${n} citas próximas. Cancélalas o reagéndalas primero.`, ()=>{}, false);
-    confirmar("Eliminar médico", `Se eliminará el perfil de ${x.nombre}, su cuenta, la de su secretaria y todo su historial: citas, pacientes, cobros y mensajes. No se puede deshacer.`, ()=>intentar(()=>{ exigir("admin"); d().doctores=d().doctores.filter(o=>o.id!==x.id); d().usuarios=d().usuarios.filter(o=>o.doctorId!==x.id); Store.guardar().then(ok=>{ if(ok) return Store.cargar({silencioso:true}).then(()=>{ render(); toast("Médico eliminado"); }); }).catch(()=>{}); render(); }), true); });
-  $("#fDoc").addEventListener("submit", async ev=>{
+  $("#dToggle")?.addEventListener("click", ()=>confirmarSeguro({ titulo: u.activo?"Desactivar acceso":"Reactivar acceso", html:`<p style="margin:0">${u.activo?`@${esc(u.usuario)} ya no podrá entrar a Assistant hasta que reactives su acceso.`:`@${esc(u.usuario)} podrá volver a entrar a Assistant.`}</p>`, ok:u.activo?"Desactivar":"Reactivar", cancelar:"Atrás", peligro:u.activo }, async()=>{
+    try{ await Store.api("PUT",`/usuarios/${encodeURIComponent(u.id)}`,{activo:!u.activo}); await Store.cargar(); cerrarCapa(); render(); toast(!u.activo?"Acceso reactivado":"Acceso desactivado"); }catch(e){ toast(e.message); return false; } }));
+  $("#dDel")?.addEventListener("click",()=>{
+    const n=d().citas.filter(c=>c.doctorId===x.id && c.estado==="confirmada" && c.fecha>=hoy()).length;
+    if(n) return confirmarSeguro({ titulo:"No se puede eliminar", html:`<p style="margin:0">${esc(x.nombre)} tiene <b class="num">${n}</b> cita${n>1?"s":""} próxima${n>1?"s":""}. Cancélalas o reagéndalas primero.</p>`, ok:"Entendido", cancelar:"Atrás" }, ()=>{});
+    confirmarSeguro({ titulo:"Eliminar médico", html:`<p style="margin:0 0 8px">Se eliminará el perfil de <b>${esc(x.nombre)}</b>, su cuenta, la de su secretaria y todo su historial: citas, pacientes, cobros, pagos y mensajes.</p><p class="note" style="margin:0;color:var(--bad)">Esta acción no se puede deshacer.</p>`, ok:"Eliminar médico", cancelar:"Atrás", peligro:true, palabra:"ELIMINAR" }, async()=>{
+      exigir("admin"); d().doctores=d().doctores.filter(o=>o.id!==x.id); d().usuarios=d().usuarios.filter(o=>o.doctorId!==x.id);
+      cerrarCapa(); render();
+      const ok = await Store.guardar(); if(ok){ await Store.cargar({silencioso:true}); render(); toast("Médico eliminado"); }
+    });
+  });
+  form.addEventListener("submit", async ev=>{
     ev.preventDefault();
     const msg=$("#dMsg"); const err=m=>{ msg.textContent=m; msg.style.color="var(--bad)"; };
     try{ exigir("admin"); }catch(e2){ return err(e2.message); }
@@ -2171,12 +2387,22 @@ function formDoctor(x){
     const pl = planPorId(datos.plan);
     if(pl.prueba){ datos.cuota=0; datos.proximoPago=null; if(!x || x.plan!==pl.id){ datos.pruebaInicio=new Date().toISOString(); datos.pruebaHasta=addDays(hoy(), pl.dias||7); } }
     else if(!datos.proximoPago) datos.proximoPago = addMonths(hoy(),1);
-    if(x){ if(x.plan!==datos.plan) bitacora("Cambio de plan", `${x.nombre}: ${planDe(x).nombre} → ${pl.nombre}`); Object.assign(x, datos); if(!(await Store.guardar())) return; bitacora("Médico actualizado", x.nombre); cerrarCapa(); render(); return toast("Cambios guardados"); }
+    if(x){
+      const cambios = cambiosDoctor(x, datos);
+      if(!cambios.length) return err("No hay cambios por guardar.");
+      msg.textContent="";
+      const vis = cambios.slice(0,7);
+      return confirmarSeguro({ titulo:"¿Guardar los cambios?", html:`<p style="margin:0 0 10px">Se actualizarán estos datos de <b>${esc(x.nombre)}</b>:</p><ul class="cambios">${vis.map(c=>`<li><span>${esc(c[0])}</span><b>${esc(c[1])}</b></li>`).join("")}${cambios.length>vis.length?`<li><span>Y ${cambios.length-vis.length} cambio${cambios.length-vis.length>1?"s":""} más</span></li>`:""}</ul>`, ok:"Estoy seguro", cancelar:"Cancelar" }, async()=>{
+        exigir("admin");
+        if(x.plan!==datos.plan) bitacora("Cambio de plan", `${x.nombre}: ${planDe(x).nombre} → ${pl.nombre}`);
+        Object.assign(x, datos); if(!(await Store.guardar())) return false;
+        bitacora("Médico actualizado", x.nombre); cerrarCapa(); render(); toast("Cambios guardados");
+      });
+    }
     const usuario=($("#dUser").value||"").trim(), pass=$("#dPass").value;
     if(!USUARIO_RE.test(usuario)) return err("Usuario inválido: 4 a 32 caracteres (a-z, 0-9, . _ -).");
     if(d().usuarios.some(o=>o.usuario===usuario)) return err("Ese usuario ya existe.");
     const v=validarPassword(pass); if(v) return err("Contraseña temporal: "+v);
-    if(d().usuarios.some(o=>o.usuario===usuario)) return err("Ese usuario ya existe.");
     const id="doc-"+randHex(6);
     d().doctores.push({ id, ...datos, estado:"activa", inicio:hoy(), color:e.color, creado:new Date().toISOString() });
     if(!(await Store.guardar())) return;
@@ -2240,10 +2466,20 @@ function vistaHoyRecep(){
   const avisos = d().citas.filter(c=>c.avisoPendiente).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
   const recetas = d().citas.filter(c=>c.recetaPendiente);
   const enC = deHoy.find(c=>c.enConsulta);
-  const fila = c => { const cb = cobroDe(c.id); return `<div class="row reception-row">
-      <span class="when"><b class="num">${esc(h12(c.hora))}</b><small>${c.enConsulta?"En consulta":c.estado==="atendida"?"Atendida":"En espera"}</small></span>
-      <span class="reception-patient"><span class="patient-avatar">${esc(iniciales(c.paciente?.nombre||"Paciente"))}</span><span class="who"><b>${esc(c.paciente?.nombre)}</b><small>${esc(c.paciente?.motivo||"Consulta")}${c.paciente?.telefono?` · <span class="num">${esc(c.paciente.telefono)}</span>`:""}</small></span></span>
-      <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${cb?`<span class="chip ok">Pagado ${dinero(cb.monto)}</span>`:`<button type="button" class="btn btn-sm" data-cobrar="${esc(c.id)}">${ICON.caja}Cobrar</button>`}<button type="button" class="btn btn-sm btn-primary" data-ticket="${esc(c.id)}">Ticket</button></span></div>`; };
+  const atendidas = deHoy.filter(c=>c.estado==="atendida").length;
+  const esperando = deHoy.filter(c=>c.estado==="confirmada"&&!c.enConsulta).length;
+  const enConsulta = deHoy.filter(c=>c.enConsulta).length;
+  const avance = deHoy.length ? Math.round(atendidas / deHoy.length * 100) : 0;
+  const fila = c => { const cb = cobroDe(c.id), estado = c.enConsulta?"consulting":c.estado==="atendida"?"completed":"waiting";
+    return `<article class="arrival-card ${estado}">
+      <div class="arrival-time"><span class="num">${esc(h12(c.hora))}</span><small>Consulta</small></div>
+      <div class="arrival-content">
+        <div class="arrival-heading"><span class="patient-avatar">${esc(iniciales(c.paciente?.nombre||"Paciente"))}</span><div><h3>${esc(c.paciente?.nombre)}</h3><span class="arrival-state">${c.enConsulta?"En consulta":c.estado==="atendida"?"Atendida":"En espera"}</span></div></div>
+        <div class="arrival-details"><div><span>Motivo de consulta</span><p>${esc(c.paciente?.motivo||"Consulta general")}</p></div><div><span>Teléfono</span><p class="num">${esc(c.paciente?.telefono||"Sin registrar")}</p></div></div>
+        <div class="arrival-footer"><span class="arrival-payment ${cb?"paid":""}">${ICON.caja}<span>${cb?`<b>${dinero(cb.monto)}</b><small>Pago registrado</small>`:'<b>Sin pago registrado</b>'}</span></span><div class="arrival-actions">${cb?"":`<button type="button" class="btn btn-sm" data-cobrar="${esc(c.id)}">Cobrar</button>`}<button type="button" class="btn btn-sm btn-primary" data-ticket="${esc(c.id)}">${ICON.citas}Ver ticket</button></div></div>
+      </div>
+    </article>`;
+  };
   return `
   <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Recepción</h1><p>${esc(me.nombre)} · ${esc(me.consultorio||"Agenda del consultorio")}</p></div>
     <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-sala="${esc(me.id)}">${ICON.sala}Sala de espera</button><button type="button" class="btn btn-primary" data-v="agendar">${ICON.mas}Agendar cita</button></span></div>
@@ -2257,8 +2493,19 @@ function vistaHoyRecep(){
     <div class="rows">${recetas.map(c=>`<div class="row" style="cursor:default;grid-template-columns:minmax(0,1fr) auto"><span class="who"><b>${esc(c.paciente?.nombre)} · <span class="num">${esc(c.paciente?.telefono||"sin teléfono")}</span></b><small>${esc(fechaCorta(c.fecha))} ${esc(h12(c.hora))}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn btn-sm" data-ver-consulta="${esc(c.id)}">Ver</button><button type="button" class="btn btn-sm" data-receta-pdf="${esc(c.id)}">${ICON.pdf}PDF</button><button type="button" class="btn btn-sm btn-primary" data-receta-ok="${esc(c.id)}">Entregada</button></span></div>`).join("")}</div></section>`:""}
   ${avisos.length?`<section class="panel avisos"><div class="panel-h"><h2>Pacientes por avisar</h2><span class="chip bad">${avisos.length} cambio${avisos.length>1?"s":""} del médico</span></div>
     <div class="rows">${avisos.map(c=>filaAviso(c, false)).join("")}</div></section>`:""}
-  <section class="panel reception-agenda"><div class="panel-h"><div><h2>Agenda de hoy</h2><p class="note">${deHoy.filter(c=>c.estado==="confirmada"&&!c.enConsulta).length} en espera · ${deHoy.filter(c=>c.enConsulta).length} en consulta</p></div><button type="button" class="btn btn-sm" data-v="caja">${ICON.caja}Ir a caja</button></div>
-    <div class="rows">${deHoy.length ? deHoy.map(fila).join("") : `<div class="empty"><b>Sin citas para hoy</b>Agenda una cita y aparecerá aquí.</div>`}</div></section>`;
+  <div class="reception-board">
+    <section class="reception-agenda" aria-labelledby="agendaHoyTitle">
+      <header class="arrival-list-heading"><div><span class="eyebrow">Atención del día</span><h2 id="agendaHoyTitle">Agenda de hoy</h2></div><span class="arrival-count">${deHoy.length} ${deHoy.length===1?"cita":"citas"}</span></header>
+      <div class="arrival-list">${deHoy.length ? deHoy.map(fila).join("") : `<div class="arrival-empty">${ICON.agendar}<h3>Tu agenda está libre</h3><p>Las citas que agendes para hoy aparecerán aquí.</p><button type="button" class="btn btn-primary" data-v="agendar">Agendar cita</button></div>`}</div>
+    </section>
+    <aside class="day-summary" aria-label="Resumen de atención">
+      <span class="eyebrow">Tu jornada</span><h2>Atención de pacientes</h2>
+      <div class="day-progress"><strong class="num">${atendidas}<small> / ${deHoy.length}</small></strong><span>citas atendidas</span></div>
+      <div class="day-progress-track" role="progressbar" aria-label="Citas atendidas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${avance}" aria-valuetext="${atendidas} de ${deHoy.length} citas atendidas"><i style="width:${avance}%"></i></div>
+      <dl class="day-counts"><div><dt><i class="waiting"></i>En espera</dt><dd class="num">${esperando}</dd></div><div><dt><i class="consulting"></i>En consulta</dt><dd class="num">${enConsulta}</dd></div><div><dt><i class="completed"></i>Atendidas</dt><dd class="num">${atendidas}</dd></div></dl>
+      <div class="day-cash"><span>Cobrado hoy</span><b class="num">${dinero(total)}</b><button type="button" class="btn" data-v="caja">${ICON.caja}Abrir caja</button></div>
+    </aside>
+  </div>`;
 }
 
 /* ----- Pacientes / expediente ----- */

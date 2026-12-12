@@ -1,0 +1,13 @@
+/* Un solo indicador médico, sin panel ni texto visible. */
+.medical-loader{--loader-size:104px;display:inline-block;position:relative;width:var(--loader-size);height:var(--loader-size);flex:none;color:var(--accent,#3B82F6);border-radius:50%;isolation:isolate}
+.medical-loader::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 8%,currentColor 85%,currentColor 100%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:medical-orbit 1.25s linear infinite}
+.medical-loader::after{content:"";position:absolute;inset:19%;background:currentColor;-webkit-mask:url("medical-symbol.svg") center/contain no-repeat;mask:url("medical-symbol.svg") center/contain no-repeat}
+.medical-loading-stage{min-height:60vh;display:grid;place-items:center}
+.cargando{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:color-mix(in srgb,var(--bg,#0A0A0A) 68%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;visibility:hidden;transition:opacity .2s ease,visibility 0s .2s}
+.cargando.visible{opacity:1;visibility:visible;transition:opacity .2s ease}
+.cargando:not(.visible) .medical-loader::before{animation-play-state:paused}
+body:has(.cargando.visible) .medical-loading-stage .medical-loader{visibility:hidden}
+@keyframes medical-orbit{to{transform:rotate(360deg)}}
+@media(max-width:600px){.medical-loader{--loader-size:88px}}
+@media(prefers-reduced-motion:reduce){.medical-loader::before{animation:none}.cargando{transition:none}}
+@media(forced-colors:active){.medical-loader{color:CanvasText}.medical-loader::before,.medical-loader::after{forced-color-adjust:none}}

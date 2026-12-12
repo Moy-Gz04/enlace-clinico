@@ -213,6 +213,31 @@ async function reglaCobros(u, previo, nuevo, id) {
     referencia: limpiar(nuevo.referencia, 40), fecha: new Date().toISOString(), dia: hoy(), cobradoPor: u.usuario, anulado: false };
 }
 
+/* ---------------- pagos de la mensualidad (médico → Assistant) ----------------
+   Solo Assistant los registra, siempre con evidencia (foto del efectivo o comprobante
+   de la transferencia). No se borran ni se editan: se anulan con motivo. */
+const METODOS_PAGO = ["efectivo", "transferencia"];
+async function reglaPagos(u, previo, nuevo, id) {
+  if (!esAdmin(u)) no("Solo Assistant registra los pagos de la mensualidad.");
+  if (previo) {
+    if (previo.anulado) no("Este pago ya fue anulado.", 409);
+    if (!nuevo.anulado) no("Un pago registrado no se modifica; anúlalo y regístralo de nuevo.", 409);
+    const motivo = limpiar(nuevo.motivoAnulacion, 160); if (motivo.length < 5) no("Escribe el motivo de la anulación.", 400);
+    return { ...previo, anulado: true, motivoAnulacion: motivo, anuladoPor: u.usuario, anuladoEn: new Date().toISOString() };
+  }
+  const doc = await docGet("doctores", String(nuevo.doctorId || "")); if (!doc) no("El médico no existe.", 400);
+  const monto = Math.round((Number(nuevo.monto) || 0) * 100) / 100;
+  if (!(monto > 0) || monto > 1_000_000) no("Escribe un monto válido.", 400);
+  if (!METODOS_PAGO.includes(nuevo.metodo)) no("Elige si fue en efectivo o por transferencia.", 400);
+  if (!esFecha(nuevo.fechaPago) || nuevo.fechaPago > hoy()) no("La fecha de pago no es válida.", 400);
+  if (!/^data:image\/(jpeg|png|webp);base64,/.test(nuevo.evidencia || "")) no(nuevo.metodo === "efectivo" ? "Agrega la foto del efectivo." : "Agrega el comprobante de la transferencia.", 400);
+  if (nuevo.evidencia.length > 2_500_000) no("La imagen es demasiado pesada.", 400);
+  return { id, doctorId: doc.id, medico: doc.nombre, folio: "PG-" + aleatorio(6), monto, metodo: nuevo.metodo, fechaPago: nuevo.fechaPago,
+    referencia: limpiar(nuevo.referencia, 40), nota: limpiar(nuevo.nota, 160), evidencia: nuevo.evidencia,
+    periodoHasta: esFecha(nuevo.periodoHasta) ? nuevo.periodoHasta : null, periodoAnterior: esFecha(nuevo.periodoAnterior) ? nuevo.periodoAnterior : null, plan: limpiar(doc.plan, 40),
+    registrado: new Date().toISOString(), registradoPor: u.usuario, anulado: false };
+}
+
 /* ---------------- configuración general (datos bancarios) ---------------- */
 async function reglaConfig(u, previo, nuevo, id) {
   if (!esAdmin(u)) no("Solo la recepción puede cambiar la configuración.");
@@ -221,7 +246,7 @@ async function reglaConfig(u, previo, nuevo, id) {
   return { id, banco: { banco: limpiar(b.banco, 40), titular: limpiar(b.titular, 80), clabe: limpiar(b.clabe, 18).replace(/\D/g, ""), cuenta: limpiar(b.cuenta, 20), tarjeta: limpiar(b.tarjeta, 19), concepto: limpiar(b.concepto, 80) } };
 }
 
-export const REGLAS = { doctores: reglaDoctores, citas: reglaCitas, planes: reglaPlanes, solicitudes: reglaSolicitudes, mensajes: reglaMensajes, config: reglaConfig, pacientes: reglaPacientes, cobros: reglaCobros };
+export const REGLAS = { doctores: reglaDoctores, citas: reglaCitas, planes: reglaPlanes, solicitudes: reglaSolicitudes, mensajes: reglaMensajes, config: reglaConfig, pacientes: reglaPacientes, cobros: reglaCobros, pagos: reglaPagos };
 
 export function puedeBorrar(u, col, previo) {
   if (esAdmin(u)) return true;

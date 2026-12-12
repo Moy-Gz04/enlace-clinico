@@ -55,11 +55,12 @@
     .error h1{font-family:var(--f-display)}
     @media (prefers-reduced-motion:reduce){ .pulso i{animation:none} }
   </style>
+  <link rel="stylesheet" href="assets/loading.css?v=1">
 </head>
 <body>
   <main class="sala" id="sala" aria-live="polite">
     <header><span class="marca"><img src="assets/logo-a-blanco.png" alt="">ASSISTANT</span><div class="reloj"><b id="hora">--:--</b><small id="fecha"></small></div></header>
-    <p style="color:var(--ink-2)">Cargando la sala de espera…</p>
+    <div class="medical-loading-stage" role="status" aria-label="Cargando la sala de espera"><span class="medical-loader" aria-hidden="true"></span></div>
   </main>
   <script src="assets/config.js?v=2"></script>
   <script src="sala.js?v=1"></script>

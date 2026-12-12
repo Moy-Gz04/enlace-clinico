@@ -24,7 +24,7 @@ for (const k of ["DATABASE_URL", "JWT_SECRET", "TICKET_SECRET"]) {
   if (!process.env[k]) { console.error(`Falta la variable de entorno ${k}`); process.exit(1); }
 }
 const ORIGENES = (process.env.CORS_ORIGIN || "https://enlace-clinico.netlify.app").split(",").map(s => s.trim());
-const COLECCIONES = ["doctores", "citas", "planes", "solicitudes", "mensajes", "config", "pacientes", "cobros"];
+const COLECCIONES = ["doctores", "citas", "planes", "solicitudes", "mensajes", "config", "pacientes", "cobros", "pagos"];
 const USUARIO_RE = /^[a-z0-9._-]{4,32}$/;
 
 const app = express();
@@ -140,7 +140,7 @@ app.post("/api/auth/password", auth, envolver(async (req, res) => {
 app.get("/api/version", auth, envolver(async (req, res) => res.json({ version: await version(req.u) })));
 app.get("/api/estado", auth, envolver(async (req, res) => {
   const adm = req.u.rol === "admin", rec = req.u.rol === "recepcion", did = req.u.doctorId;
-  const [doctores, citas, planes, solicitudes, mensajes, pacientes, cobros] = await Promise.all([
+  const [doctores, citas, planes, solicitudes, mensajes, pacientes, cobros, pagos] = await Promise.all([
     adm ? docsDe("doctores") : docsDe("doctores", "id", did),
     adm ? docsDe("citas") : docsDe("citas", "doctorId", did),
     docsDe("planes"),
@@ -148,8 +148,9 @@ app.get("/api/estado", auth, envolver(async (req, res) => {
     adm ? docsDe("mensajes") : rec ? [] : docsDe("mensajes", "conv", did),
     adm ? docsDe("pacientes") : docsDe("pacientes", "doctorId", did),
     adm ? docsDe("cobros") : docsDe("cobros", "doctorId", did),
+    adm ? docsDe("pagos") : rec ? [] : docsDe("pagos", "doctorId", did),
   ]);
-  const out = { version: await version(req.u), doctores, citas, planes, solicitudes, mensajes, pacientes, cobros, config: rec ? [] : await docsDe("config"), usuarios: [], bitacora: [] };
+  const out = { version: await version(req.u), doctores, citas, planes, solicitudes, mensajes, pacientes, cobros, pagos, config: rec ? [] : await docsDe("config"), usuarios: [], bitacora: [] };
   if (adm) {
     out.usuarios = (await q(`SELECT id,usuario,rol,doctor_id,nombre,activo,debe_cambiar,ultimo_acceso,creado FROM usuarios ORDER BY usuario`)).rows
       .map(u => ({ id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, nombre: u.nombre, activo: u.activo, debeCambiar: u.debe_cambiar, ultimoAcceso: u.ultimo_acceso, creado: u.creado }));
@@ -172,7 +173,7 @@ app.put("/api/docs/:col/:id", auth, envolver(async (req, res) => {
   const { col, id } = req.params;
   if (!COLECCIONES.includes(col) || !/^[A-Za-z0-9_-]{3,40}$/.test(id)) return res.status(404).json({ error: "No encontrado." });
   const cuerpo = req.body?.data || {};
-  const llave = col === "citas" || col === "cobros" ? `${col}:${String(cuerpo.doctorId || id)}` : `${col}:${id}`;
+  const llave = col === "citas" || col === "cobros" || col === "pagos" ? `${col}:${String(cuerpo.doctorId || id)}` : `${col}:${id}`;
   const { previo, data } = await enFila(llave, async () => {
     const previo = await docGet(col, id);
     // control de versión: si alguien más guardó después de que se abrió esta copia, no se pisa su cambio
@@ -206,7 +207,7 @@ app.delete("/api/docs/:col/:id", auth, envolver(async (req, res) => {
     const cuentas = (await q(`SELECT id FROM usuarios WHERE doctor_id=$1`, [id])).rows.map(x => x.id);
     if (cuentas.length) await q(`DELETE FROM push_subs WHERE usuario_id = ANY($1)`, [cuentas]);
     await q(`DELETE FROM usuarios WHERE doctor_id=$1`, [id]);
-    const r1 = await q(`DELETE FROM docs WHERE col IN ('citas','pacientes','cobros','solicitudes') AND data->>'doctorId'=$1`, [id]);
+    const r1 = await q(`DELETE FROM docs WHERE col IN ('citas','pacientes','cobros','solicitudes','pagos') AND data->>'doctorId'=$1`, [id]);
     const r2 = await q(`DELETE FROM docs WHERE col='mensajes' AND data->>'conv'=$1`, [id]);
     await bitacora(req.u.usuario, "Médico eliminado con su historial", `${previo.nombre} · ${cuentas.length} cuentas · ${r1.rowCount + r2.rowCount} registros`);
     cacheAcceso.clear();
