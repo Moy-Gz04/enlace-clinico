@@ -4,3 +4,9 @@ node_modules/
 *.log
 .playwright-mcp/
 .netlify/
+
+# Notas personales de cada quien (no se suben)
+CLAUDE.local.md
+
+# Plantilla de variables sí se sube
+!.env.example

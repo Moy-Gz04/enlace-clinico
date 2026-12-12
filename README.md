@@ -22,3 +22,7 @@ Al arrancar crea las tablas y, si la base está vacía, carga datos de prueba.
 ```bash
 cd backend && npm install && npm start   # requiere backend/.env con las variables
 ```
+
+## Colaborar
+
+Las reglas para trabajar en el repo (ramas, Pull Requests, pruebas en local) están en [CLAUDE.md](CLAUDE.md). Solo el dueño publica en Netlify y Render.
