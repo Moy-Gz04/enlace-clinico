@@ -941,31 +941,44 @@ function vistaReportes(me){
   const mes = mesReporte || hoy().slice(0,7), r = datosAsistencia(me, mes);
   const tono = r.tasa===null ? "" : r.tasa>=85 ? "ok" : r.tasa>=70 ? "warn" : "bad";
   setTimeout(()=>previaReporte(me, mes), 0);
-  return `<div class="head"><div><div class="eyebrow">Plan ${esc(planDe(me).nombre)}</div><h1>Reportes</h1></div><button type="button" class="btn btn-primary" data-rep-pdf>${ICON.pdf}Descargar PDF</button></div>
-  <section class="panel rep">
-    <div class="panel-h ag-h"><div><h2>Asistencia · ${esc(nombreMes(mes))}</h2><small class="note">Citas hasta hoy. Las canceladas no cuentan en la tasa.</small></div>
-      <div class="ag-nav"><button type="button" class="btn" data-rep-mes="-1" aria-label="Mes anterior">‹</button><button type="button" class="btn" data-rep-mes="1" aria-label="Mes siguiente" ${mes>=hoy().slice(0,7)?"disabled":""}>›</button></div></div>
-    <div class="rep-kpis">
-      <div class="rep-kpi rep-tasa ${tono}"><span>Tasa de asistencia</span><b class="num">${r.tasa===null?"—":r.tasa+"%"}</b></div>
-      <div class="rep-kpi"><span>Asistieron</span><b class="num">${r.atendidas}</b></div>
-      <div class="rep-kpi"><span>No asistieron</span><b class="num">${r.faltas}</b></div>
-      <div class="rep-kpi"><span>Canceladas</span><b class="num">${r.canceladas}</b></div>
-    </div>
-    <div class="rep-previa"><div class="rep-previa-h"><b>Vista previa del reporte</b><small class="note" id="repPag"></small></div><div class="rep-hoja" id="repHoja"><span class="note">Generando vista previa…</span></div></div>
-  </section>`;
+  return `<div class="head"><div><div class="eyebrow">Plan ${esc(planDe(me).nombre)}</div><h1>Reportes</h1></div></div>
+  <div class="rep-layout">
+    <section class="panel rep-lado">
+      <div class="rep-mes"><button type="button" class="btn" data-rep-mes="-1" aria-label="Mes anterior">‹</button><h2>${esc(nombreMes(mes))}</h2><button type="button" class="btn" data-rep-mes="1" aria-label="Mes siguiente" ${mes>=hoy().slice(0,7)?"disabled":""}>›</button></div>
+      <div class="rep-kpis">
+        <div class="rep-kpi rep-tasa ${tono}"><span>Tasa de asistencia</span><b class="num">${r.tasa===null?"—":r.tasa+"%"}</b></div>
+        <div class="rep-kpi"><span>Asistieron</span><b class="num">${r.atendidas}</b></div>
+        <div class="rep-kpi"><span>No asistieron</span><b class="num">${r.faltas}</b></div>
+        <div class="rep-kpi"><span>Canceladas</span><b class="num">${r.canceladas}</b></div>
+      </div>
+      <small class="note">Citas hasta hoy. Las canceladas no cuentan en la tasa. Toca la hoja para verla en grande.</small>
+      <button type="button" class="btn btn-primary rep-desc" data-rep-pdf>${ICON.pdf}Descargar PDF</button>
+    </section>
+    <section class="panel rep-previa">
+      <div class="rep-previa-h"><b>Vista previa del reporte</b><div class="vp-nav"><button type="button" class="btn" id="repAnt" aria-label="Página anterior" disabled>‹</button><span class="num note" id="repPag"></span><button type="button" class="btn" id="repSig" aria-label="Página siguiente" disabled>›</button></div></div>
+      <div class="rep-hoja" id="repHoja"><span class="note">Generando vista previa…</span></div>
+    </section>
+  </div>`;
 }
-/* Vista previa: se dibuja la primera página del mismo PDF que se descarga */
+/* Vista previa: la hoja completa del mismo PDF que se descarga, ajustada al alto disponible (sin desplazamiento) */
 async function previaReporte(me, mes){
   const hoja = $("#repHoja"); if(!hoja) return;
   try{
     const lib = await cargarPdfjs();
     const doc = await lib.getDocument({data:new Uint8Array(pdfReporte(me, mes, true)), isEvalSupported:false}).promise;
-    const pag = await doc.getPage(1), vp0 = pag.getViewport({scale:1}), dpr = devicePixelRatio||1;
-    const ancho = Math.min(hoja.clientWidth, 720), vp = pag.getViewport({scale:ancho/vp0.width*dpr});
-    const cv = document.createElement("canvas"); cv.width=vp.width; cv.height=vp.height; cv.style.width=(vp.width/dpr)+"px";
-    await pag.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise;
-    if(hoja.isConnected){ hoja.replaceChildren(cv); $("#repPag").textContent = doc.numPages>1 ? `Página 1 de ${doc.numPages} · descarga el PDF para verlo completo` : ""; }
-    doc.destroy();
+    let n = 1;
+    const pintar = async () => { if(!hoja.isConnected) return doc.destroy();
+      const pag = await doc.getPage(n), vp0 = pag.getViewport({scale:1}), dpr = devicePixelRatio||1;
+      const esc2 = Math.min(hoja.clientWidth/vp0.width, hoja.clientHeight/vp0.height), vp = pag.getViewport({scale:esc2*dpr});
+      const cv = document.createElement("canvas"); cv.width=vp.width; cv.height=vp.height; cv.style.width=(vp.width/dpr)+"px"; cv.style.height=(vp.height/dpr)+"px";
+      await pag.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise;
+      hoja.replaceChildren(cv); $("#repPag").textContent = `Página ${n} de ${doc.numPages}`; $("#repAnt").disabled = n<=1; $("#repSig").disabled = n>=doc.numPages; };
+    $("#repAnt").onclick = () => { if(n>1){ n--; pintar(); } };
+    $("#repSig").onclick = () => { if(n<doc.numPages){ n++; pintar(); } };
+    await pintar();
+    // tocar la hoja la abre en grande
+    hoja.title = "Ver en grande"; hoja.style.cursor = "zoom-in";
+    hoja.onclick = () => { const u = new Uint8Array(pdfReporte(me, mes, true)); let s=""; u.forEach(b=>s+=String.fromCharCode(b)); verPdf("Reporte de asistencia", nombreMes(mes), "data:application/pdf;base64,"+btoa(s), `Reporte de asistencia ${mes}.pdf`); };
   }catch(e){ console.warn(e); hoja.innerHTML = `<span class="note">No se pudo mostrar la vista previa. Puedes descargar el PDF.</span>`; }
 }
 function pdfReporte(me, mes, soloDatos=false){
