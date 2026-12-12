@@ -21,6 +21,7 @@ Este archivo es para cualquier persona o Claude que trabaje en el repo. El dueñ
 - Usuarios de prueba: los crea `backend/src/seed.js`.
 
 ## Estilo del proyecto
+Lee [DISENO.md](DISENO.md) antes de cualquier cambio visual. Resumen:
 - Marca "Assistant": tema claro (verde #0E8A5F) y oscuro (azul #3B82F6); horas siempre en 12 h AM/PM.
 - Las acciones son botones, nunca texto subrayado tipo enlace. Las ventanas no llevan barra deslizante: si algo no cabe, se divide en otra vista o se filtra.
 - Los permisos por rol viven en `backend/src/rules.js`. Cualquier cambio de permisos se explica en el PR.
