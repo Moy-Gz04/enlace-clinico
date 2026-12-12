@@ -938,23 +938,37 @@ function vistaReportes(me){
   if(!conReportes(me)) return `<div class="head"><div><h1>Reportes</h1></div></div>
     <section class="panel panel-b rep-bloqueo"><span class="rep-candado">${ICON.reportes}</span><h2>Reportes de asistencia</h2><p>Consulta cuántos pacientes asistieron a su cita y tu tasa de asistencia de cada mes, y descárgalo en PDF. Está incluido desde el plan <b>Profesional</b>.</p>
     <button type="button" class="btn btn-primary" data-v="planes">Mejorar mi plan</button></section>`;
-  const mes = mesReporte || hoy().slice(0,7), r = datosAsistencia(me, mes), max = Math.max(1,...r.semanas.map(s=>s.a+s.f));
+  const mes = mesReporte || hoy().slice(0,7), r = datosAsistencia(me, mes);
   const tono = r.tasa===null ? "" : r.tasa>=85 ? "ok" : r.tasa>=70 ? "warn" : "bad";
+  setTimeout(()=>previaReporte(me, mes), 0);
   return `<div class="head"><div><div class="eyebrow">Plan ${esc(planDe(me).nombre)}</div><h1>Reportes</h1></div><button type="button" class="btn btn-primary" data-rep-pdf>${ICON.pdf}Descargar PDF</button></div>
   <section class="panel rep">
     <div class="panel-h ag-h"><div><h2>Asistencia · ${esc(nombreMes(mes))}</h2><small class="note">Citas hasta hoy. Las canceladas no cuentan en la tasa.</small></div>
       <div class="ag-nav"><button type="button" class="btn" data-rep-mes="-1" aria-label="Mes anterior">‹</button><button type="button" class="btn" data-rep-mes="1" aria-label="Mes siguiente" ${mes>=hoy().slice(0,7)?"disabled":""}>›</button></div></div>
     <div class="rep-kpis">
-      <div class="rep-tasa ${tono}" style="--p:${r.tasa||0}"><div class="rep-anillo"><b class="num">${r.tasa===null?"—":r.tasa+"%"}</b></div><span>Tasa de asistencia</span></div>
+      <div class="rep-kpi rep-tasa ${tono}"><span>Tasa de asistencia</span><b class="num">${r.tasa===null?"—":r.tasa+"%"}</b></div>
       <div class="rep-kpi"><span>Asistieron</span><b class="num">${r.atendidas}</b></div>
       <div class="rep-kpi"><span>No asistieron</span><b class="num">${r.faltas}</b></div>
       <div class="rep-kpi"><span>Canceladas</span><b class="num">${r.canceladas}</b></div>
     </div>
-    <div class="rep-semanas">${r.semanas.map(s=>`<div class="rep-sem"><div class="rep-barra"><i class="a" style="height:${s.a/max*100}%" title="${s.a} asistieron"></i><i class="f" style="height:${s.f/max*100}%" title="${s.f} no asistieron"></i></div><small>Semana ${s.s}</small><span class="num">${s.a}/${s.a+s.f}</span></div>`).join("")}</div>
-    <div class="rep-ley"><span><i class="a"></i>Asistieron</span><span><i class="f"></i>No asistieron</span></div>
+    <div class="rep-previa"><div class="rep-previa-h"><b>Vista previa del reporte</b><small class="note" id="repPag"></small></div><div class="rep-hoja" id="repHoja"><span class="note">Generando vista previa…</span></div></div>
   </section>`;
 }
-function pdfReporte(me, mes){
+/* Vista previa: se dibuja la primera página del mismo PDF que se descarga */
+async function previaReporte(me, mes){
+  const hoja = $("#repHoja"); if(!hoja) return;
+  try{
+    const lib = await cargarPdfjs();
+    const doc = await lib.getDocument({data:new Uint8Array(pdfReporte(me, mes, true)), isEvalSupported:false}).promise;
+    const pag = await doc.getPage(1), vp0 = pag.getViewport({scale:1}), dpr = devicePixelRatio||1;
+    const ancho = Math.min(hoja.clientWidth, 720), vp = pag.getViewport({scale:ancho/vp0.width*dpr});
+    const cv = document.createElement("canvas"); cv.width=vp.width; cv.height=vp.height; cv.style.width=(vp.width/dpr)+"px";
+    await pag.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise;
+    if(hoja.isConnected){ hoja.replaceChildren(cv); $("#repPag").textContent = doc.numPages>1 ? `Página 1 de ${doc.numPages} · descarga el PDF para verlo completo` : ""; }
+    doc.destroy();
+  }catch(e){ console.warn(e); hoja.innerHTML = `<span class="note">No se pudo mostrar la vista previa. Puedes descargar el PDF.</span>`; }
+}
+function pdfReporte(me, mes, soloDatos=false){
   const { jsPDF } = window.jspdf, pdf = new jsPDF(), r = datosAsistencia(me, mes), W = 210, M = 18, verde = [14,138,95];
   pdf.setFillColor(...verde); pdf.rect(0,0,W,30,"F"); pdf.setTextColor(255,255,255); pdf.setFont("helvetica","bold"); pdf.setFontSize(18); pdf.text("Reporte de asistencia",M,15);
   pdf.setFont("helvetica","normal"); pdf.setFontSize(10); pdf.text(`${me.nombre} · ${me.especialidad||""}`,M,23); pdf.text(nombreMes(mes),W-M,23,{align:"right"});
@@ -962,11 +976,11 @@ function pdfReporte(me, mes){
   [["Tasa de asistencia", r.tasa===null?"—":r.tasa+"%"],["Asistieron", String(r.atendidas)],["No asistieron", String(r.faltas)],["Canceladas", String(r.canceladas)]].forEach(([k,v],i)=>{ const x=M+i*44;
     pdf.setDrawColor(220,220,220); pdf.roundedRect(x,y-8,40,24,3,3); pdf.setFontSize(8); pdf.setTextColor(110,110,110); pdf.text(k,x+4,y-1); pdf.setFontSize(16); pdf.setTextColor(20,20,20); pdf.setFont("helvetica","bold"); pdf.text(v,x+4,y+10); pdf.setFont("helvetica","normal"); });
   y += 32; pdf.setFontSize(12); pdf.setFont("helvetica","bold"); pdf.text("Por semana",M,y); y += 7; pdf.setFontSize(10); pdf.setFont("helvetica","normal");
-  r.semanas.forEach(s=>{ const tot=s.a+s.f; pdf.text(`Semana ${s.s}`,M,y); pdf.text(`${s.a} de ${tot} asistieron${tot?` (${Math.round(s.a/tot*100)}%)`:""}`,M+30,y);
-    pdf.setFillColor(235,235,235); pdf.rect(M+95,y-3.5,75,4,"F"); if(tot){ pdf.setFillColor(...verde); pdf.rect(M+95,y-3.5,75*s.a/tot,4,"F"); } y += 8; });
+  r.semanas.forEach(s=>{ const tot=s.a+s.f; pdf.text(`Semana ${s.s}`,M,y); pdf.text(`${s.a} de ${tot} asistieron`,M+30,y); pdf.text(tot?`${Math.round(s.a/tot*100)}%`:"—",W-M,y,{align:"right"}); y += 7; });
   if(r.faltasLista.length){ y += 6; pdf.setFontSize(12); pdf.setFont("helvetica","bold"); pdf.text("Pacientes que no asistieron",M,y); y += 7; pdf.setFontSize(10); pdf.setFont("helvetica","normal");
     r.faltasLista.forEach(c=>{ if(y>275){ pdf.addPage(); y=20; } pdf.text(`${fechaCorta(c.fecha)} · ${h12(c.hora)}`,M,y); pdf.text(String(c.paciente?.nombre||""),M+40,y); pdf.text(String(c.folio||""),W-M,y,{align:"right"}); y += 6; }); }
   pdf.setFontSize(8); pdf.setTextColor(120,120,120); pdf.text(`Generado el ${fechaLarga(hoy())} · Assistant`,M,290);
+  if(soloDatos) return pdf.output("arraybuffer");
   descargar(`Reporte de asistencia ${mes}.pdf`, pdf.output("blob"));
 }
 document.addEventListener("click", e=>{
