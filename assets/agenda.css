@@ -116,3 +116,88 @@ button.banner-cita:hover{border-color:var(--c);transform:translateY(-2px)}
 .ag-cita.mini .ag-hora{display:flex;flex-direction:row;font-size:11.5px}
 .ag-cita.mini .ag-hora .mono{display:none}
 .ag-cita.mini .ag-hora .num{font-size:11.5px}
+
+/* ── Refinado 2026-12-12: agenda sobria, menos ruido visual ── */
+/* datos del encabezado: una sola pieza con divisiones, como los KPI del panel */
+.med-datos{gap:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
+.med-dato{border:0;border-radius:0;background:none;padding:8px 18px}
+.med-dato+.med-dato{border-left:1px solid var(--line)}
+.med-dato small{font-weight:700}
+.med-dato b{font-family:var(--f-display);font-size:19px}
+.med-dato em{color:var(--ink-3)}
+
+/* pestañas: control segmentado discreto */
+.car-tabs{align-items:center}
+.car-tab{border-color:transparent;background:none;color:var(--ink-3);padding:8px 14px;font-size:14px}
+.car-tab:hover{color:var(--ink)}
+.car-tab[aria-selected="true"]{background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:var(--shadow)}
+.car-tab .chip,.car-tab .chip.bad,.car-tab[aria-selected="true"] .chip{background:none;border:0;color:var(--ink-3);padding:0 0 0 2px;font-weight:600;font-variant-numeric:tabular-nums}
+.car-tab .chip::before{display:none}
+.car-sala{min-width:0}
+
+/* cabecera del día */
+.agenda-dia .ag-h{padding:16px 20px}
+.agenda-dia .ag-h h2{font-size:18px}
+.ag-nav{gap:4px}
+.ag-nav .btn{min-width:36px;height:36px;padding:0;border-color:transparent;background:none;box-shadow:none;color:var(--ink-2);font-size:18px}
+.ag-nav .btn:hover{background:var(--surface-2);color:var(--ink)}
+.ag-nav .btn[data-ag-dia="0"]{font-size:13px;padding:0 12px;border-color:var(--line)}
+
+/* cuadrícula de horas: líneas apenas visibles */
+.ag-grid{margin:14px 20px 0 92px}
+.ag-linea{border-top-color:color-mix(in srgb,var(--line) 55%,transparent)}
+.ag-linea span{left:-92px;width:76px;top:-8px;font-size:11.5px;letter-spacing:.02em;color:var(--ink-3);font-variant-numeric:tabular-nums}
+
+/* línea de "ahora": fina y con la hora en el margen, sin encimarse */
+.ag-ahora{border-top:1px solid var(--bad)}
+.ag-ahora::before{left:-4px;top:-4px;width:7px;height:7px}
+.ag-ahora span{left:-92px;right:auto;top:-9px;width:76px;text-align:right;font-size:11.5px;background:var(--surface);box-shadow:0 0 0 4px var(--surface)}
+
+/* citas: superficie neutra; el estado solo con un punto y un filo delgado */
+.ag-cita{--c:var(--line);left:0;right:0;gap:10px;padding:0 14px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-left:2px solid var(--c);border-radius:8px;
+  background:color-mix(in srgb,var(--ink) 3%,var(--surface));transition:background .15s,border-color .15s}
+.ag-cita:hover{transform:none;box-shadow:none;background:color-mix(in srgb,var(--ink) 6%,var(--surface))}
+.ag-cita:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.ag-cita>svg{display:none}
+.ag-cita::before{content:"";width:6px;height:6px;border-radius:50%;flex:none;background:var(--c)}
+.ag-cita.conf{--c:var(--accent)}
+.ag-cita.ahora{--c:var(--warn);background:color-mix(in srgb,var(--warn) 7%,var(--surface))}
+.ag-cita.hecha{--c:var(--ok)}
+.ag-cita.hecha .ag-txt b,.ag-cita.pasada .ag-txt b{color:var(--ink-2);font-weight:600}
+.ag-cita.pasada{--c:var(--ink-3);opacity:1;background:none;border-style:dashed;border-left-style:solid}
+.ag-txt b{font-weight:650;font-size:14px}
+.ag-hora{font-size:12.5px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.ag-cita.mini,.ag-cita.compacta{border-radius:6px}
+.ag-cita.mini{border-left-width:2px}
+
+@media (max-width:640px){
+  .med-dato{padding:6px 10px}
+  .ag-grid{margin:10px 10px 0 62px}
+  .ag-linea span,.ag-ahora span{left:-62px;width:54px;font-size:10.5px}
+}
+/* resumen del día en texto, sin tarjetas */
+.med-resumen{margin:6px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;font-size:14px;color:var(--ink-3)}
+.med-resumen b{color:var(--ink);font-weight:650;margin-right:4px}
+.med-sep{width:3px;height:3px;border-radius:50%;background:var(--ink-3);opacity:.6;margin:0 12px}
+@media (max-width:640px){ .med-resumen{font-size:12.5px} .med-sep{margin:0 8px} }
+/* pestañas en una cápsula de vidrio líquido */
+.car-seg{display:inline-flex;align-items:center;gap:2px;padding:4px;border-radius:999px;position:relative;
+  background:linear-gradient(160deg,var(--glass),var(--glass-2));
+  -webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);
+  border:1px solid var(--glass-brd);
+  box-shadow:inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 var(--glass-lineal),0 10px 28px -14px var(--glass-sombra)}
+.car-seg .car-tab{border:1px solid transparent;border-radius:999px;background:none;box-shadow:none;color:var(--ink-3);padding:7px 16px;font-size:14px;font-weight:600;
+  transition:color .2s,background .25s,border-color .25s,box-shadow .25s}
+.car-seg .car-tab:hover{color:var(--ink)}
+.car-seg .car-tab[aria-selected="true"]{color:var(--ink);
+  background:linear-gradient(180deg,var(--glass-hi),color-mix(in srgb,var(--glass-hi) 30%,transparent));
+  border-color:var(--glass-brd);
+  box-shadow:inset 0 1px 0 var(--glass-hi),0 4px 14px -6px var(--glass-sombra)}
+.car-seg .car-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.car-num{font-size:12.5px;font-weight:600;color:var(--ink-3);margin-left:2px}
+.car-tab[aria-selected="true"] .car-num{color:var(--ink-2)}
+/* sala de espera con el mismo vidrio */
+.car-sala{border-radius:999px;background:linear-gradient(160deg,var(--glass),var(--glass-2));-webkit-backdrop-filter:blur(22px) saturate(1.7);backdrop-filter:blur(22px) saturate(1.7);
+  border:1px solid var(--glass-brd);box-shadow:inset 0 1px 0 var(--glass-hi),0 10px 28px -14px var(--glass-sombra)}
+@media (max-width:640px){ .car-seg{padding:3px;min-width:0;flex:0 1 auto} .car-seg .car-tab{padding:6px 10px;font-size:13px} }
+@media (prefers-reduced-transparency:reduce){ .car-seg,.car-sala{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)} }
