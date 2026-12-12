@@ -1,0 +1,77 @@
+/* Vista del médico: perfil (banner, vista previa de imágenes, certificados y visor de PDF) */
+.btn.perfil-cambiar{position:absolute;right:14px;bottom:14px;z-index:2;background:var(--surface);color:var(--ink);border:1px solid var(--line);box-shadow:0 6px 18px -8px rgba(0,0,0,.45)}
+.btn.perfil-cambiar:hover{border-color:var(--accent);color:var(--accent)}
+.btn.perfil-cambiar:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.previa-img{display:grid;place-items:center;background:var(--surface-2,var(--surface));border:1px solid var(--line);border-radius:14px;padding:12px;max-height:64vh;overflow:hidden}
+.previa-img img{max-width:100%;max-height:calc(64vh - 24px);object-fit:contain;border-radius:10px;display:block}
+.previa-img.redonda img{width:min(260px,60vw);height:min(260px,60vw);object-fit:cover;border-radius:50%;border:4px solid var(--surface);box-shadow:0 10px 30px -12px rgba(0,0,0,.45)}
+
+/* certificados del mismo tamaño, con sus acciones como botones */
+.insignias li{display:flex;flex-direction:column;gap:8px}
+.insignia-cert{flex:1;min-height:210px;justify-content:flex-start}
+.insignia-cert b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.insignia-cert small{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.cert-acciones{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cert-acciones .btn{justify-content:center;padding-inline:6px}
+.perfil.exportando .cert-acciones{display:none}
+
+/* Avisos del plan */
+.aviso-plan{--c:var(--warn);display:flex;align-items:center;gap:14px;padding:12px 16px;margin:0 0 14px;border:1px solid var(--c);border-left:5px solid var(--c);border-radius:14px;background:color-mix(in srgb,var(--c) 10%,var(--surface));animation:aviso-in .35s ease-out}
+.aviso-plan.bad{--c:var(--bad)}
+.aviso-plan>div{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.aviso-plan small{color:var(--ink-2)}
+.aviso-ico{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c)}
+.aviso-ico svg{width:18px;height:18px}
+@keyframes aviso-in{from{opacity:0;transform:translateY(-6px)}}
+@media (max-width:640px){ .aviso-plan{flex-wrap:wrap} .aviso-plan .btn{width:100%;justify-content:center} }
+@media (prefers-reduced-motion:reduce){ .aviso-plan{animation:none} }
+
+/* Mi plan: el plan actual sobresale */
+.miplan-actual{position:relative;border:2px solid var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 14%,var(--surface)),var(--surface) 60%);box-shadow:0 18px 40px -22px color-mix(in srgb,var(--accent) 70%,transparent)}
+.miplan-eyebrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.miplan-eyebrow .eyebrow{color:var(--accent);font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:12px}
+.planes-medico-tit{margin:26px 0 12px}
+.planes-medico{align-items:stretch}
+.planes-medico .plancard{opacity:.82;transition:opacity .15s,transform .15s}
+.planes-medico .plancard:hover{opacity:1}
+.planes-medico .plancard.destacado:not(.actual){border-color:var(--line);box-shadow:none}
+.planes-medico .plancard.actual{opacity:1;border:2px solid var(--accent);transform:translateY(-6px);box-shadow:0 22px 44px -20px color-mix(in srgb,var(--accent) 75%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 12%,var(--surface)),var(--surface) 55%)}
+.planes-medico .plancard.actual .sello.actual{background:var(--accent);color:var(--accent-ink)}
+.planes-medico .plancard.actual .plancard-pie .note{color:var(--accent);font-weight:700}
+
+/* Reportes de asistencia */
+.rep-bloqueo{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:40px 24px}
+.rep-bloqueo p{max-width:520px;color:var(--ink-2);margin:0}
+.rep-candado{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.rep-candado svg{width:28px;height:28px}
+.rep-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:12px 16px}
+.rep-kpi,.rep-tasa{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.rep-kpi span,.rep-tasa>span{color:var(--ink-3);font-size:13px}
+.rep-kpi b{font-size:30px}
+.rep-tasa{--c:var(--accent);border-color:var(--c)}
+.rep-tasa b{color:var(--c)}
+.rep-tasa.ok{--c:var(--ok)}.rep-tasa.warn{--c:var(--warn)}.rep-tasa.bad{--c:var(--bad)}
+/* todo cabe en la pantalla: datos a la izquierda, hoja a la derecha */
+.rep-layout{display:grid;grid-template-columns:minmax(260px,320px) 1fr;gap:16px;height:calc(100dvh - 190px);min-height:460px}
+.rep-lado{display:flex;flex-direction:column;gap:14px;padding:16px}
+.rep-lado .rep-kpis{grid-template-columns:1fr 1fr;padding:0;gap:10px}
+.rep-lado .rep-kpi{padding:12px}
+.rep-lado .rep-kpi b{font-size:26px}
+.rep-mes{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rep-mes h2{margin:0;font-size:18px;text-align:center}
+.rep-mes .btn{min-width:40px;justify-content:center}
+.rep-desc{margin-top:auto;justify-content:center}
+.rep-previa{display:flex;flex-direction:column;padding:12px 14px;min-height:0;background:color-mix(in srgb,var(--line) 25%,var(--surface))}
+.rep-previa-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.rep-previa-h .vp-nav{margin:0}
+.rep-hoja{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden}
+.rep-hoja canvas{background:#fff;border-radius:6px;box-shadow:0 14px 34px -16px rgba(0,0,0,.5)}
+@media (max-width:900px){ .rep-layout{grid-template-columns:1fr;height:auto} .rep-previa{height:78dvh} }
+
+/* visor de PDF: una página a la vez, sin barra deslizante */
+.visor-pdf{width:min(900px,100%)}
+.vp-nav{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px}
+.vp-nav .btn{min-width:40px;justify-content:center}
+.vp-hoja{display:grid;place-items:center;min-height:200px;overflow:hidden}
+.vp-hoja canvas{max-width:100%;border-radius:8px;border:1px solid var(--line);background:#fff}

@@ -373,6 +373,7 @@ const ICON = {
   medicos:svg('<path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/>'),
   camara:svg('<path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>'),
   reloj:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  reportes:svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   sala:svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 9h3M7 12h6"/>'),
   campana:svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
   campana_on:svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M2.6 6.2A9.5 9.5 0 0 1 5 2.6M21.4 6.2A9.5 9.5 0 0 0 19 2.6"/>'),
@@ -562,8 +563,8 @@ function enlazarCambio(){
 
 /* ================= marco de la app ================= */
 const NAV_ADMIN = [["panel","Panel"],["agendar","Agendar"],["citas","Citas"],["mensajes","Mensajes"],["medicos","Médicos"],["sala","Sala de espera"],["planes","Planes"],["verificar","Verificar"],["bitacora","Bitácora"]];
-const NAV_DOC = [["agenda","Mis citas"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
-const NAV_DOC_ADMIN = [["agenda","Mis citas"],["pacientes","Pacientes"],["caja","Caja"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
+const NAV_DOC = [["agenda","Mis citas"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["reportes","Reportes"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
+const NAV_DOC_ADMIN = [["agenda","Mis citas"],["pacientes","Pacientes"],["caja","Caja"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["reportes","Reportes"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
 const NAV_RECEP = [["hoy","Hoy"],["agendar","Agendar"],["citas","Citas"],["pacientes","Pacientes"],["caja","Caja"],["sala","Sala de espera"],["verificar","Verificar"],["horario","Horario"],["cuenta","Mi cuenta"]];
 const navActual = () => esAdmin() ? NAV_ADMIN : esRecep() ? NAV_RECEP : (miDoctor() && tieneAdmin(miDoctor()) ? NAV_DOC_ADMIN : NAV_DOC);
 function arrancarApp(){
@@ -583,7 +584,7 @@ function arrancarApp(){
     <nav class="tabbar" id="tabbar" aria-label="Navegación"></nav>
   </div>`;
   document.querySelectorAll("[data-salir]").forEach(b=>b.addEventListener("click",pedirSalida));
-  render();
+  render(); toastAvisoPlan();
 }
 document.addEventListener("click", e=>{ const b = e.target.closest("[data-v]"); if(!b || !S.usuario) return; S.vista=b.dataset.v; render(); window.scrollTo({top:0}); });
 
@@ -626,7 +627,7 @@ function render(){
   } else {
     const me = miDoctor();
     if(!me){ v.innerHTML = `<div class="panel empty"><b>Tu cuenta no está ligada a un consultorio</b>Pide a tu recepción que revise tu perfil.</div>`; return; }
-    v.innerHTML = S.vista==="pacientes" && tieneAdmin(me) ? vistaPacientes() : S.vista==="caja" && tieneAdmin(me) ? vistaCaja() : S.vista==="mensajes" ? vistaMensajes() : S.vista==="cuenta" ? vistaCuenta(me) : S.vista==="perfil" ? vistaPerfil(me, true) : S.vista==="planes" ? vistaPlanesMedico(me) : S.vista==="verificar" ? vistaVerificar() : vistaMedico(me);
+    v.innerHTML = S.vista==="pacientes" && tieneAdmin(me) ? vistaPacientes() : S.vista==="caja" && tieneAdmin(me) ? vistaCaja() : S.vista==="mensajes" ? vistaMensajes() : S.vista==="cuenta" ? vistaCuenta(me) : S.vista==="perfil" ? vistaPerfil(me, true) : S.vista==="planes" ? vistaPlanesMedico(me) : S.vista==="reportes" ? vistaReportes(me) : S.vista==="verificar" ? vistaVerificar() : vistaMedico(me);
   }
   enlazar();
   const nuevo = $("#chatTexto"); if(nuevo){ nuevo.value = S.chatBorrador[S.chatCon||"_"]||""; autoAltura(nuevo); if(conFoco) nuevo.focus(); }
@@ -920,15 +921,105 @@ function vistaPlanesAdmin(){
   ${seccionBanco(true)}
   <div class="planes">${planes().map(p=>tarjetaPlan(p,{accion:`<footer class="plancard-pie"><span class="note">${porPlan(p.id)} médico${porPlan(p.id)===1?"":"s"}</span><button type="button" class="btn btn-sm" data-plan-edit="${esc(p.id)}">Editar</button></footer>`})).join("")}</div>`;
 }
+/* ================= reportes del médico (plan Profesional en adelante) ================= */
+let mesReporte = null;
+const conReportes = me => !!planDe(me)?.limites?.reportes;   // lo decide el plan (Profesional, Clínica y Administración)
+function datosAsistencia(me, mes){
+  const t = hoy(), l = d().citas.filter(c=>c.doctorId===me.id && c.fecha.slice(0,7)===mes && c.fecha<=t);
+  const atendidas = l.filter(c=>c.estado==="atendida"), canceladas = l.filter(c=>c.estado==="cancelada");
+  const faltas = l.filter(c=>c.estado==="confirmada" && c.fecha<t);
+  const base = atendidas.length + faltas.length, tasa = base ? Math.round(atendidas.length/base*100) : null;
+  const semanas = [1,2,3,4,5].map(s=>{ const ini=(s-1)*7+1, fin=s*7; const en=c=>{ const dd=Number(c.fecha.slice(8)); return dd>=ini && dd<=fin; };
+    return { s, a:atendidas.filter(en).length, f:faltas.filter(en).length }; }).filter(x=>x.s<5 || x.a+x.f);
+  return { atendidas:atendidas.length, faltas:faltas.length, canceladas:canceladas.length, tasa, semanas, atendidasLista:atendidas.sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)) };
+}
+const nombreMes = m => new Date(m+"-15T12:00").toLocaleDateString("es-MX",{month:"long",year:"numeric"}).replace(/^./,x=>x.toUpperCase());
+function vistaReportes(me){
+  if(!conReportes(me)) return `<div class="head"><div><h1>Reportes</h1></div></div>
+    <section class="panel panel-b rep-bloqueo"><span class="rep-candado">${ICON.reportes}</span><h2>Reportes de asistencia</h2><p>Consulta cuántos pacientes asistieron a su cita y tu tasa de asistencia de cada mes, y descárgalo en PDF. Está incluido desde el plan <b>Profesional</b>.</p>
+    <button type="button" class="btn btn-primary" data-v="planes">Mejorar mi plan</button></section>`;
+  const mes = mesReporte || hoy().slice(0,7), r = datosAsistencia(me, mes);
+  const tono = r.tasa===null ? "" : r.tasa>=85 ? "ok" : r.tasa>=70 ? "warn" : "bad";
+  setTimeout(()=>previaReporte(me, mes), 0);
+  return `<div class="head"><div><div class="eyebrow">Plan ${esc(planDe(me).nombre)}</div><h1>Reportes</h1></div></div>
+  <div class="rep-layout">
+    <section class="panel rep-lado">
+      <div class="rep-mes"><button type="button" class="btn" data-rep-mes="-1" aria-label="Mes anterior">‹</button><h2>${esc(nombreMes(mes))}</h2><button type="button" class="btn" data-rep-mes="1" aria-label="Mes siguiente" ${mes>=hoy().slice(0,7)?"disabled":""}>›</button></div>
+      <div class="rep-kpis">
+        <div class="rep-kpi rep-tasa ${tono}"><span>Tasa de asistencia</span><b class="num">${r.tasa===null?"—":r.tasa+"%"}</b></div>
+        <div class="rep-kpi"><span>Asistieron</span><b class="num">${r.atendidas}</b></div>
+        <div class="rep-kpi"><span>No asistieron</span><b class="num">${r.faltas}</b></div>
+        <div class="rep-kpi"><span>Canceladas</span><b class="num">${r.canceladas}</b></div>
+      </div>
+      <small class="note">Citas hasta hoy. Las canceladas no cuentan en la tasa. Toca la hoja para verla en grande.</small>
+      <button type="button" class="btn btn-primary rep-desc" data-rep-pdf>${ICON.pdf}Descargar PDF</button>
+    </section>
+    <section class="panel rep-previa">
+      <div class="rep-previa-h"><b>Vista previa del reporte</b><div class="vp-nav"><button type="button" class="btn" id="repAnt" aria-label="Página anterior" disabled>‹</button><span class="num note" id="repPag"></span><button type="button" class="btn" id="repSig" aria-label="Página siguiente" disabled>›</button></div></div>
+      <div class="rep-hoja" id="repHoja"><span class="note">Generando vista previa…</span></div>
+    </section>
+  </div>`;
+}
+/* Vista previa: la hoja completa del mismo PDF que se descarga, ajustada al alto disponible (sin desplazamiento) */
+async function previaReporte(me, mes){
+  const hoja = $("#repHoja"); if(!hoja) return;
+  try{
+    const lib = await cargarPdfjs();
+    const doc = await lib.getDocument({data:new Uint8Array(pdfReporte(me, mes, true)), isEvalSupported:false}).promise;
+    let n = 1;
+    const pintar = async () => { if(!hoja.isConnected) return doc.destroy();
+      const pag = await doc.getPage(n), vp0 = pag.getViewport({scale:1}), dpr = devicePixelRatio||1;
+      const esc2 = Math.min(hoja.clientWidth/vp0.width, hoja.clientHeight/vp0.height), vp = pag.getViewport({scale:esc2*dpr});
+      const cv = document.createElement("canvas"); cv.width=vp.width; cv.height=vp.height; cv.style.width=(vp.width/dpr)+"px"; cv.style.height=(vp.height/dpr)+"px";
+      await pag.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise;
+      hoja.replaceChildren(cv); $("#repPag").textContent = `Página ${n} de ${doc.numPages}`; $("#repAnt").disabled = n<=1; $("#repSig").disabled = n>=doc.numPages; };
+    $("#repAnt").onclick = () => { if(n>1){ n--; pintar(); } };
+    $("#repSig").onclick = () => { if(n<doc.numPages){ n++; pintar(); } };
+    await pintar();
+    // tocar la hoja la abre en grande
+    hoja.title = "Ver en grande"; hoja.style.cursor = "zoom-in";
+    hoja.onclick = () => { const u = new Uint8Array(pdfReporte(me, mes, true)); let s=""; u.forEach(b=>s+=String.fromCharCode(b)); verPdf("Reporte de asistencia", nombreMes(mes), "data:application/pdf;base64,"+btoa(s), `Reporte de asistencia ${mes}.pdf`); };
+  }catch(e){ console.warn(e); hoja.innerHTML = `<span class="note">No se pudo mostrar la vista previa. Puedes descargar el PDF.</span>`; }
+}
+function pdfReporte(me, mes, soloDatos=false){
+  const { jsPDF } = window.jspdf, pdf = new jsPDF(), r = datosAsistencia(me, mes), W = 210, M = 18, verde = [14,138,95];
+  pdf.setFillColor(...verde); pdf.rect(0,0,W,30,"F"); pdf.setTextColor(255,255,255); pdf.setFont("helvetica","bold"); pdf.setFontSize(18); pdf.text("Reporte de asistencia",M,15);
+  pdf.setFont("helvetica","normal"); pdf.setFontSize(10); pdf.text(`${me.nombre} · ${me.especialidad||""}`,M,23); pdf.text(nombreMes(mes),W-M,23,{align:"right"});
+  pdf.setTextColor(20,20,20); let y = 46;
+  [["Tasa de asistencia", r.tasa===null?"—":r.tasa+"%"],["Asistieron", String(r.atendidas)],["No asistieron", String(r.faltas)],["Canceladas", String(r.canceladas)]].forEach(([k,v],i)=>{ const x=M+i*44;
+    pdf.setDrawColor(220,220,220); pdf.roundedRect(x,y-8,40,24,3,3); pdf.setFontSize(8); pdf.setTextColor(110,110,110); pdf.text(k,x+4,y-1); pdf.setFontSize(16); pdf.setTextColor(20,20,20); pdf.setFont("helvetica","bold"); pdf.text(v,x+4,y+10); pdf.setFont("helvetica","normal"); });
+  y += 32; pdf.setFontSize(12); pdf.setFont("helvetica","bold"); pdf.text("Pacientes atendidos",M,y); y += 6;
+  // tabla: fecha, hora, paciente, edad, motivo, teléfono, folio
+  const cols = [["Fecha",M+2],["Hora",M+18],["Paciente",M+36],["Edad",M+78],["Motivo",M+90],["Teléfono",M+123],["Folio",W-M-2]];
+  const cabecera = () => { pdf.setFillColor(...verde); pdf.rect(M,y,W-2*M,8,"F"); pdf.setTextColor(255,255,255); pdf.setFont("helvetica","bold"); pdf.setFontSize(8.5);
+    cols.forEach(([t,x],i)=>pdf.text(t,x,y+5.4,i===cols.length-1?{align:"right"}:{})); y += 8; pdf.setTextColor(30,30,30); pdf.setFont("helvetica","normal"); };
+  const corta = (t,n) => { t=String(t||""); return t.length>n ? t.slice(0,n-1)+"…" : t; };
+  cabecera();
+  if(!r.atendidasLista.length){ pdf.setTextColor(120,120,120); pdf.text("No hubo pacientes atendidos en este mes.",M+2,y+6); y += 10; }
+  r.atendidasLista.forEach((c,i)=>{ if(y>272){ pdf.addPage(); y=20; cabecera(); }
+    if(i%2){ pdf.setFillColor(243,247,245); pdf.rect(M,y,W-2*M,7,"F"); }
+    const fila = [fechaCorta(c.fecha), h12(c.hora), corta(c.paciente?.nombre,24), c.paciente?.edad?`${c.paciente.edad} a`:"—", corta(c.paciente?.motivo||"Consulta",19), c.paciente?.telefono||"—", c.folio||""];
+    pdf.setFontSize(8.5); fila.forEach((t,k)=>pdf.text(String(t),cols[k][1],y+4.8,k===fila.length-1?{align:"right"}:{})); y += 7; });
+  pdf.setDrawColor(220,220,220); pdf.line(M,y,W-M,y); y += 6; pdf.setFontSize(9); pdf.setTextColor(90,90,90); pdf.text(`Total de pacientes atendidos: ${r.atendidasLista.length}`,M,y);
+  pdf.setFontSize(8); pdf.setTextColor(120,120,120); pdf.text(`Generado el ${fechaLarga(hoy())} · Assistant`,M,290);
+  if(soloDatos) return pdf.output("arraybuffer");
+  descargar(`Reporte de asistencia ${mes}.pdf`, pdf.output("blob"));
+}
+document.addEventListener("click", e=>{
+  const m = e.target.closest("[data-rep-mes]"); if(m){ const [a,b]=(mesReporte||hoy().slice(0,7)).split("-").map(Number); const dt=new Date(a,b-1+Number(m.dataset.repMes),1); mesReporte=`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}`; render(); return; }
+  if(e.target.closest("[data-rep-pdf]")){ const me=miDoctor(); if(me && conReportes(me)) try{ pdfReporte(me, mesReporte||hoy().slice(0,7)); }catch(err){ console.error(err); toast("No se pudo generar el PDF."); } }
+});
+
 function vistaPlanesMedico(me){
   const actual = planDe(me), pend = d().solicitudes.find(o=>o.doctorId===me.id && o.estado==="pendiente");
   const ultima = d().solicitudes.filter(o=>o.doctorId===me.id && o.estado!=="pendiente").sort((a,b)=>b.resuelta?.localeCompare(a.resuelta||"")||0)[0];
   const L = actual.limites||{}; const uso = actual.prueba ? citasDePrueba(me) : citasDelMes(me.id);
   return `
   <div class="head"><div><h1>Mi plan</h1></div></div>
-  <section class="panel panel-b miplan">
+  ${avisoPlan(me, true)}
+  <section class="panel panel-b miplan miplan-actual">
     <div class="miplan-izq">
-      <span class="chip ${estadoSuscripcion(me).cls}">${esc(estadoSuscripcion(me).txt)}</span>
+      <div class="miplan-eyebrow"><span class="eyebrow">Tu plan actual</span><span class="chip ${estadoSuscripcion(me).cls}">${esc(estadoSuscripcion(me).txt)}</span></div>
       <div class="miplan-tit">${insigniaPlan(actual.id,"grande")}<h2>${esc(actual.nombre)}</h2></div>
       <p>${esc(actual.lema||"")}</p>
     </div>
@@ -940,7 +1031,8 @@ function vistaPlanesMedico(me){
   ${pend?`<div class="banner">Solicitaste cambiar a <b>${esc(planPorId(pend.a).nombre)}</b> el ${esc(fechaHora(pend.fecha))}; tu recepción la revisará y te avisará. <button type="button" class="btn btn-sm" data-sol-cancelar="${esc(pend.id)}" style="margin-left:8px">Cancelar solicitud</button></div>`
         :ultima && ultima.estado==="rechazada" && (Date.now()-new Date(ultima.resuelta))<7*864e5?`<div class="banner">Tu solicitud de cambio a <b>${esc(planPorId(ultima.a).nombre)}</b> no se aprobó. Comunícate con tu recepción para más detalles.</div>`:""}
   ${seccionBanco(false, me)}
-  <div class="planes">${planes().filter(p=>p.activo || p.id===actual.id).filter(p=>!p.prueba || p.id===actual.id).map(p=>{
+  <h2 class="sub planes-medico-tit">Planes disponibles</h2>
+  <div class="planes planes-medico">${planes().filter(p=>p.activo || p.id===actual.id).filter(p=>!p.prueba || p.id===actual.id).map(p=>{
     const esActual = p.id===actual.id;
     const accion = esActual ? `<footer class="plancard-pie"><span class="note">Es tu plan actual</span></footer>`
       : `<footer class="plancard-pie"><button type="button" class="btn ${p.destacado?"btn-primary":""}" data-sol-plan="${esc(p.id)}" ${pend?"disabled":""}>${p.precio>(actual.precio||0)?"Mejorar a ":"Cambiar a "}${esc(p.nombre)}</button></footer>`;
@@ -1024,20 +1116,93 @@ function vistaMedico(me){
   const t = hoy();
   const mias = d().citas.filter(c=>c.doctorId===me.id && c.estado!=="cancelada");
   const prox = mias.filter(c=>c.fecha>=t && c.estado==="confirmada").sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
-  const grupos = {}; prox.forEach(c=>(grupos[c.fecha] ||= []).push(c));
   const deHoy = mias.filter(c=>c.fecha===t);
+  const ya = new Date(), mYa = ya.getHours()*60+ya.getMinutes();
+  const sig = prox.find(c=>!c.enConsulta && (c.fecha>t || minutos(c.hora)>=mYa));   // la próxima que falta, no la que ya está en consulta
   return `
-  <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Hola, ${esc(me.nombre)}</h1></div><button type="button" class="btn" data-sala="${esc(me.id)}">${ICON.sala}Sala de espera</button></div>
-  <div class="kpis">
-    <div class="panel kpi"><span>Hoy</span><b class="num">${deHoy.length}</b><small>${deHoy.filter(c=>c.estado==="atendida").length} atendidas</small></div>
-    <div class="panel kpi"><span>Esta semana</span><b class="num">${prox.filter(c=>c.fecha<=addDays(t,7)).length}</b><small>confirmadas</small></div>
-    <div class="panel kpi"><span>Próxima cita</span><b class="num" style="font-size:22px">${prox[0]?esc(h12(prox[0].hora)):"—"}</b><small>${prox[0]?esc(fechaCorta(prox[0].fecha))+" · "+esc(prox[0].paciente?.nombre):"sin pendientes"}</small></div>
-    <div class="panel kpi"><span>Consultorio</span><b style="font-size:16px;line-height:1.3">${esc(me.consultorio)}</b><small>${esc(me.direccion||"")}</small></div>
+  <div class="med-top">
+    <div class="med-hola"><small class="eyebrow">${esc(fechaLarga(t))}</small><h1>Hola, ${esc(me.nombre)}</h1></div>
+    <div class="med-datos">
+      <span class="med-dato"><small>Hoy</small><b class="num">${deHoy.length}</b><em>${deHoy.filter(c=>c.estado==="atendida").length} atendidas</em></span>
+      <span class="med-dato"><small>Semana</small><b class="num">${prox.filter(c=>c.fecha<=addDays(t,7)).length}</b><em>confirmadas</em></span>
+      <span class="med-dato"><small>Próxima</small><b class="num">${sig?esc(h12(sig.hora)):"—"}</b><em>${sig?esc(sig.paciente?.nombre):"sin pendientes"}</em></span>
+    </div>
   </div>
-  ${prox.length ? Object.entries(grupos).map(([f,l])=>`<section class="daygroup"><h3>${esc(fechaLarga(f))}</h3><div class="tix">${l.map(c=>`
-    <button type="button" class="tick" data-ticket="${esc(c.id)}"><span class="tick-m"><b>${esc(c.paciente?.nombre)}</b><small>${esc(c.paciente?.motivo||"Consulta")}</small><small>${c.notas?"Nota: "+esc(c.notas):"Sin observaciones"}</small><span class="mono note">${esc(c.folio)}</span></span><span class="tick-s"><small>${esc(fechaCorta(f))}</small><b class="num">${esc(h12(c.hora))}</b></span></button>`).join("")}</div></section>`).join("") : `<div class="panel empty"><b>No tienes citas pendientes</b>Cuando tu recepción agende una cita, su ticket aparecerá aquí.</div>`}
-  ${historialConsultas(me)}`;
+  ${avisoPlan(me)}
+  ${carruselMedico(me, mias)}`;
 }
+
+/* Avisos del plan: preventivo cuando quedan 10 citas o pocos días, y "mejora tu plan" cuando se termina */
+function avisosDelPlan(me){
+  const p = planDe(me) || {}, L = p.limites || {}, out = [];
+  if(L.citasMes){ const uso = p.prueba ? citasDePrueba(me) : citasDelMes(me.id), quedan = L.citasMes - uso, cuando = p.prueba ? "de tu prueba" : "de este mes";
+    if(quedan<=0) out.push({ cls:"bad", tit:`Llegaste al límite de ${L.citasMes} citas ${cuando}`, txt:"Tu recepción ya no puede agendarte más citas. Mejora tu plan para seguir recibiendo pacientes." });
+    else if(quedan<=10) out.push({ cls:"warn", tit:`Te ${quedan===1?"queda 1 cita":`quedan ${quedan} citas`} ${cuando}`, txt:`Llevas ${uso} de ${L.citasMes}. Si esperas más pacientes, mejora tu plan antes de llegar al límite.` }); }
+  if(p.prueba){ const r = diasDePrueba(me);
+    if(r!==null && r<0) out.push({ cls:"bad", tit:"Tu prueba gratis terminó", txt:"Elige un plan para seguir recibiendo citas." });
+    else if(r!==null && r<=2) out.push({ cls:"warn", tit:r===0?"Hoy es el último día de tu prueba":`Tu prueba termina en ${r} día${r>1?"s":""}`, txt:"Elige un plan para no dejar de recibir citas." }); }
+  else { const e = estadoSuscripcion(me); if(e.cls==="bad") out.push({ cls:"bad", tit:e.txt, txt:"Tu mensualidad está pendiente. Paga para que tu recepción siga agendando." }); }
+  return out;
+}
+function avisoPlan(me, enPlanes=false){
+  return avisosDelPlan(me).map(a=>`<div class="aviso-plan ${a.cls}" role="status"><span class="aviso-ico">${ICON.planes}</span><div><b>${esc(a.tit)}</b><small>${esc(a.txt)}</small></div>${enPlanes?"":`<button type="button" class="btn ${a.cls==="bad"?"btn-primary":""}" data-v="planes">Mejorar mi plan</button>`}</div>`).join("");
+}
+let avisoPlanMostrado = false;
+function toastAvisoPlan(){ const me = miDoctor(); if(avisoPlanMostrado || !me) return; avisoPlanMostrado = true; const a = avisosDelPlan(me)[0]; if(a) setTimeout(()=>toast(a.tit), 900); }
+
+/* Agenda del día por horas: cada cita ocupa su bloque según hora y duración */
+let diaAgenda = null;
+let AG_PX = 100; // alto de una hora; se ajusta para que el día quepa en la pantalla
+function agendaDiaria(me, mias){
+  const t = hoy(), f = diaAgenda || t;
+  const l = mias.filter(c=>c.fecha===f).sort((a,b)=>a.hora.localeCompare(b.hora));
+  const h = me.horario || {}, trabaja = (h.dias||[]).includes(new Date(f+"T12:00").getDay());
+  let ini = trabaja && h.inicio ? Math.floor(minutos(h.inicio)/60) : 8, fin = trabaja && h.fin ? Math.ceil(minutos(h.fin)/60) : 18;
+  l.forEach(c=>{ const m=minutos(c.hora); ini=Math.min(ini,Math.floor(m/60)); fin=Math.max(fin,Math.ceil((m+durCita(c,me))/60)); });
+  const horas = []; for(let x=ini; x<=fin; x++) horas.push(x);
+  AG_PX = Math.round(Math.max(84, Math.min(120, (innerHeight - 300) / Math.max(1, fin-ini))));
+  const ahora = new Date(), mAhora = ahora.getHours()*60+ahora.getMinutes();
+  const linea = f===t && mAhora>=ini*60 && mAhora<=fin*60 ? `<div class="ag-ahora" style="top:${(mAhora-ini*60)/60*AG_PX}px"><span class="num">${esc(h12(`${String(ahora.getHours()).padStart(2,"0")}:${String(ahora.getMinutes()).padStart(2,"0")}`))}</span></div>` : "";
+  const bloques = l.map(c=>{ const m=minutos(c.hora), dur=durCita(c,me), finC=m+dur;
+    const hFin = `${String(Math.floor(finC/60)).padStart(2,"0")}:${String(finC%60).padStart(2,"0")}`;
+    const est = c.estado==="atendida" ? "hecha" : c.enConsulta ? "ahora" : f===t && finC<mAhora ? "pasada" : "conf";
+    return `<button type="button" class="ag-cita ${est} ${dur/60*AG_PX<34?"compacta":""}" data-ticket="${esc(c.id)}" style="top:${(m-ini*60)/60*AG_PX+2}px;height:${Math.max(dur/60*AG_PX-4,30)}px">
+      ${svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>')}<span class="ag-txt"><b>${esc(c.paciente?.nombre)}${c.paciente?.edad?` <em>${esc(c.paciente.edad)} años</em>`:""}</b>
+        <small>${[c.paciente?.motivo||"Consulta", c.paciente?.telefono?"Tel. "+c.paciente.telefono:"", c.notas?"Nota: "+c.notas:""].filter(Boolean).map(esc).join(" · ")}</small></span>
+      <span class="ag-hora"><span class="num">${esc(h12(c.hora))} – ${esc(h12(hFin))}</span><span class="mono">${esc(c.folio||"")}</span></span></button>`; }).join("");
+  return `<section class="panel agenda-dia">
+    <div class="panel-h ag-h"><div><h2>${f===t?"Hoy":esc(fechaLarga(f))}</h2><small class="note">${l.length?`${l.length} cita${l.length>1?"s":""}`:"Sin citas"}${trabaja?` · horario ${esc(h12(h.inicio))} – ${esc(h12(h.fin))}`:" · no es día de consulta"}</small></div>
+      <div class="ag-nav"><button type="button" class="btn" data-ag-dia="-1" aria-label="Día anterior">‹</button>${f!==t?`<button type="button" class="btn" data-ag-dia="0">Hoy</button>`:""}<button type="button" class="btn" data-ag-dia="1" aria-label="Día siguiente">›</button></div></div>
+    ${!trabaja && !l.length ? `<div class="empty ag-libre"><b>No es día de consulta</b>Usa ‹ › para ver otros días.</div>` : `<div class="ag-grid" style="height:${(fin-ini)*AG_PX}px">
+      ${horas.map(x=>`<div class="ag-linea" style="top:${(x-ini)*AG_PX}px"><span class="num">${esc(h12(String(x).padStart(2,"0")+":00"))}</span></div>`).join("")}
+      ${linea}${bloques}
+    </div>`}</section>`;
+}
+/* Mis citas en carrusel: agenda, historial y canceladas se deslizan de lado en vez de apilarse */
+let slideMedico = 0;
+function carruselMedico(me, mias){
+  const canc = d().citas.filter(c=>c.doctorId===me.id && c.estado==="cancelada").length, hechas = d().citas.filter(c=>c.doctorId===me.id && c.consulta).length;
+  const tabs = [["Agenda",""],["Historial de consultas",hechas],["Canceladas",canc]];
+  setTimeout(altoCarrusel, 0);
+  return `<div class="carrusel" data-slide="${slideMedico}">
+    <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${t}${n!==""?` <span class="chip ${i===2?"bad":"neu"}">${n}</span>`:""}</button>`).join("")}<button type="button" class="btn car-sala" data-sala="${esc(me.id)}">${ICON.sala}Sala de espera</button></div>
+    <div class="car-ventana"><div class="car-pista" style="transform:translateX(-${slideMedico*100}%)">
+      <div class="car-slide" ${slideMedico!==0?"inert":""}>${agendaDiaria(me, mias)}</div>
+      ${historialConsultas(me).map((h,i)=>`<div class="car-slide" ${slideMedico!==i+1?"inert":""}>${h}</div>`).join("")}
+    </div></div></div>`;
+}
+const irSlide = i => { slideMedico = Math.max(0, Math.min(2, i)); const c = $(".carrusel"); if(!c) return;
+  c.querySelector(".car-pista").style.transform = `translateX(-${slideMedico*100}%)`;
+  c.querySelectorAll(".car-tab").forEach((b,k)=>b.setAttribute("aria-selected", String(k===slideMedico)));
+  c.querySelectorAll(".car-slide").forEach((s,k)=>s.toggleAttribute("inert", k!==slideMedico)); altoCarrusel(); };
+// la ventana mide lo que la sección visible, así no queda espacio vacío abajo
+const altoCarrusel = () => { const c = $(".carrusel"); if(!c) return; const s = c.querySelectorAll(".car-slide")[slideMedico]; if(s) c.querySelector(".car-ventana").style.height = s.offsetHeight+"px"; };
+document.addEventListener("click", e=>{ const b=e.target.closest("[data-car]"); if(b) irSlide(Number(b.dataset.car)); });
+// deslizar con el dedo en el celular
+let carX = null;
+document.addEventListener("touchstart", e=>{ carX = e.target.closest(".car-ventana") ? e.touches[0].clientX : null; }, {passive:true});
+document.addEventListener("touchend", e=>{ if(carX===null) return; const dx = e.changedTouches[0].clientX - carX; carX = null; if(Math.abs(dx)>60) irSlide(slideMedico + (dx<0?1:-1)); }, {passive:true});
+document.addEventListener("click", e=>{ const b=e.target.closest("[data-ag-dia]"); if(!b) return; const n=Number(b.dataset.agDia); diaAgenda = n ? addDays(diaAgenda||hoy(), n) : null; render(); });
 
 /* ================= insignias ================= */
 const PLAN_COLORES = {
@@ -1167,9 +1332,9 @@ function cancelarConMotivo(c){
 function historialConsultas(me){
   const l = d().citas.filter(c=>c.doctorId===me.id && c.consulta).sort((a,b)=>(b.consulta.fecha||"").localeCompare(a.consulta.fecha||"")).slice(0,30);
   const canc = d().citas.filter(c=>c.doctorId===me.id && c.estado==="cancelada").sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora)).slice(0,20);
-  return `<section class="panel"><div class="panel-h"><h2>Historial de consultas</h2><span class="chip neu">${l.length}</span></div>
-    <div class="rows">${l.length ? l.map(c=>`<button type="button" class="row" data-ver-consulta="${esc(c.id)}"><span class="when"><b class="num">${esc(h12(c.hora))}</b><small>${esc(fechaCorta(c.fecha))}</small></span><span class="who"><b>${esc(c.paciente?.nombre)}</b><small>${esc((c.consulta.resumen||"").slice(0,90))}</small></span>${c.recetaPendiente?'<span class="chip warn">Receta por enviar</span>':'<span class="chip ok">Receta enviada</span>'}</button>`).join("") : `<div class="empty"><b>Aún no hay consultas</b>Escanea el ticket del paciente y elige "Pasar a consulta".</div>`}</div></section>
-  ${canc.length?`<section class="panel"><div class="panel-h"><h2>Citas canceladas</h2><span class="chip bad">${canc.length}</span></div><div class="rows">${canc.map(c=>`<div class="row" style="cursor:default"><span class="when"><b class="num">${esc(h12(c.hora))}</b><small>${esc(fechaCorta(c.fecha))}</small></span><span class="who"><b>${esc(c.paciente?.nombre)}</b><small>${esc(c.motivoCancelacion||"Sin motivo")}</small></span><span></span></div>`).join("")}</div></section>`:""}`;
+  return [`<section class="panel"><div class="panel-h"><h2>Historial de consultas</h2><small class="note">Las ${Math.min(6,l.length)} más recientes</small></div>
+    ${l.length ? `<div class="banners">${l.slice(0,6).map(c=>`<button type="button" class="banner-cita hecha" data-ver-consulta="${esc(c.id)}"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b>${c.recetaPendiente?'<span class="chip warn">Receta por enviar</span>':'<span class="chip ok">Receta enviada</span>'}</span><small>${esc((c.consulta.resumen||"Sin resumen").slice(0,90))}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></button>`).join("")}</div>` : `<div class="empty"><b>Aún no hay consultas</b>Escanea el ticket del paciente y elige "Pasar a consulta".</div>`}</section>`,
+  `<section class="panel"><div class="panel-h"><h2>Citas canceladas</h2><small class="note">Las ${Math.min(6,canc.length)} más recientes</small></div>${canc.length?`<div class="banners">${canc.slice(0,6).map(c=>`<div class="banner-cita cancel"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b><span class="chip bad">Cancelada</span></span><small>${esc(c.motivoCancelacion||"Sin motivo")}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></div>`).join("")}</div>`:`<div class="empty"><b>Sin citas canceladas</b>Aquí verás las citas que se cancelen y su motivo.</div>`}</section>`];
 }
 
 /* ================= datos bancarios ================= */
@@ -1469,7 +1634,7 @@ function vistaPerfil(x, propio){
     <div style="display:flex;gap:8px;flex-wrap:wrap">${!propio?`<button type="button" class="btn" data-v="${esRecep()?"agendar":"medicos"}">${esRecep()?"Volver a agendar":"Volver a médicos"}</button>`:""}<button type="button" class="btn" data-ficha="png" data-doc="${esc(x.id)}">${ICON.png}Ficha en imagen</button><button type="button" class="btn btn-primary" data-ficha="pdf" data-doc="${esc(x.id)}">${ICON.pdf}Ficha en PDF</button></div></div>
   <article class="perfil panel" id="fichaPerfil">
     <div class="perfil-banner" ${x.banner?`style="background-image:url('${esc(x.banner)}')"`:`style="--c:${esc(x.color)}"`}>
-      ${propio?`<label class="perfil-cambiar" for="pfBanner">${ICON.png}<span>${x.banner?"Cambiar banner":"Agregar banner"}</span><input type="file" id="pfBanner" accept="image/jpeg,image/png,image/webp" hidden></label>`:""}
+      ${propio?`<label class="btn perfil-cambiar" for="pfBanner" role="button" tabindex="0">${ICON.png}<span>${x.banner?"Cambiar banner":"Agregar banner"}</span><input type="file" id="pfBanner" accept="image/jpeg,image/png,image/webp" hidden></label>`:""}
     </div>
     <div class="perfil-cuerpo">
       <div class="perfil-id">
@@ -1484,7 +1649,7 @@ function vistaPerfil(x, propio){
           <h3>Sobre ${propio?"mí":esc(x.nombre.split(" ").slice(0,2).join(" "))}</h3>
           ${x.descripcion?`<p class="perfil-desc">${esc(x.descripcion)}</p>`:`<p class="note">${propio?"Aún no escribes tu descripción. Cuéntale a tus pacientes tu experiencia y cómo atiendes.":"El médico aún no agrega su descripción."}</p>`}
           <h3>Certificados y cédulas</h3>
-          ${certs.length?`<ul class="insignias">${certs.map((c,i)=>`<li><button type="button" class="insignia-cert" data-cert="${esc(c.id)}" data-doc="${esc(x.id)}" style="--tono:${TONOS_CERT[i%TONOS_CERT.length]}">${medallon(c)}<b>${esc(c.nombre)}</b><small>${esc([c.institucion,c.anio].filter(Boolean).join(" · ")||" ")}</small><em>${c.tipo==="pdf"?"Ver PDF":"Ver documento"}</em></button>${propio?`<button type="button" class="x quitar-cert" data-cert-quitar="${esc(c.id)}" aria-label="Quitar ${esc(c.nombre)}">${ICON.cerrar}</button>`:""}</li>`).join("")}</ul>`:`<p class="note">${propio?"Agrega tus títulos, cédulas o diplomados para dar más confianza.":"Sin certificados adjuntos."}</p>`}
+          ${certs.length?`<ul class="insignias">${certs.map((c,i)=>`<li><button type="button" class="insignia-cert" data-cert="${esc(c.id)}" data-doc="${esc(x.id)}" style="--tono:${TONOS_CERT[i%TONOS_CERT.length]}">${medallon(c)}<b>${esc(c.nombre)}</b><small>${esc([c.institucion,c.anio].filter(Boolean).join(" · ")||" ")}</small></button><span class="cert-acciones"><button type="button" class="btn btn-sm" data-cert="${esc(c.id)}" data-doc="${esc(x.id)}">Vista previa</button><button type="button" class="btn btn-sm" data-cert-desc="${esc(c.id)}" data-doc="${esc(x.id)}" aria-label="Descargar ${esc(c.nombre)}">Descargar</button></span>${propio?`<button type="button" class="x quitar-cert" data-cert-quitar="${esc(c.id)}" aria-label="Quitar ${esc(c.nombre)}">${ICON.cerrar}</button>`:""}</li>`).join("")}</ul>`:`<p class="note">${propio?"Agrega tus títulos, cédulas o diplomados para dar más confianza.":"Sin certificados adjuntos."}</p>`}
         </section>
         <aside class="perfil-datos">
           <div class="perfil-costo"><small>Consulta</small><b class="num">${x.costoConsulta?dinero(x.costoConsulta):"—"}</b></div>
@@ -1522,9 +1687,14 @@ function enlazarPerfil(){
   v.querySelectorAll("[data-ver-perfil]").forEach(b=>b.addEventListener("click",()=>{ S.perfilDe=b.dataset.verPerfil; S.vista="perfil"; render(); window.scrollTo({top:0}); }));
   v.querySelectorAll("[data-ficha]").forEach(b=>b.addEventListener("click",()=>descargarFicha(docById(b.dataset.doc), b.dataset.ficha)));
   v.querySelectorAll("[data-cert]").forEach(b=>b.addEventListener("click",()=>verCertificado(docById(b.dataset.doc), b.dataset.cert)));
+  v.querySelectorAll("[data-cert-desc]").forEach(b=>b.addEventListener("click",async()=>{ const c=(docById(b.dataset.doc)?.certificados||[]).find(o=>o.id===b.dataset.certDesc); if(!c) return;
+    descargar(`${c.nombre}.${c.tipo==="pdf"?"pdf":(c.data.match(/^data:image\/(\w+)/)||[,"jpg"])[1].replace("jpeg","jpg")}`, await (await fetch(c.data)).blob()); }));
+  v.querySelectorAll("label.perfil-cambiar").forEach(l=>l.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); l.click(); } }));
   const fich = v.querySelector("[data-cert]"); if(fich) miniaturasPdf(docById(fich.dataset.doc));
   const me = miDoctor(); if(!me || !$("#fPerfil")) return;
-  const guardarImg = async (input, campo, fn) => { const f=input.files?.[0]; if(!f) return; try{ exigir("medico", me.id); const data = await fn(f); me[campo]=data; bitacora(campo==="foto"?"Foto de perfil actualizada":"Banner actualizado", me.nombre); if(Store.guardar()){ render(); toast("Imagen actualizada"); } }catch(e){ toast(e.message||"No se pudo cargar la imagen."); } };
+  const guardarImg = async (input, campo, fn) => { const f=input.files?.[0]; if(!f) return; input.value=""; try{ exigir("medico", me.id); const data = await fn(f);
+    previaImagen(campo==="foto"?"Vista previa de tu foto":"Vista previa del banner", data, campo==="foto", ()=>intentar(()=>{ me[campo]=data; bitacora(campo==="foto"?"Foto de perfil actualizada":"Banner actualizado", me.nombre); if(Store.guardar()){ render(); toast("Imagen actualizada"); } }));
+  }catch(e){ toast(e.message||"No se pudo cargar la imagen."); } };
   $("#pfFoto")?.addEventListener("change",e=>guardarImg(e.target,"foto",f=>recortarCuadrado(f,360)));
   $("#pfBanner")?.addEventListener("change",e=>guardarImg(e.target,"banner",f=>reducirImagen(f,1500,520,.8)));
   $("#fPerfil").addEventListener("submit",ev=>{ ev.preventDefault(); intentar(()=>{ exigir("medico", me.id);
@@ -1550,24 +1720,22 @@ function enlazarPerfil(){
 }
 function verCertificado(x, id){
   const c=(x?.certificados||[]).find(o=>o.id===id); if(!c) return;
-  if(c.tipo==="pdf"){
-    fetch(c.data).then(r=>r.blob()).then(b=>{ const u=URL.createObjectURL(b); const w=window.open(u,"_blank"); if(w) w.opener=null; else descargar(`${c.nombre}.pdf`, b); setTimeout(()=>URL.revokeObjectURL(u),60000); });
-    return;
-  }
-  capa(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="crT" style="width:min(900px,100%)"><div class="modal-h"><div><h2 id="crT">${esc(c.nombre)}</h2><div class="note">${esc([c.institucion,c.anio].filter(Boolean).join(" · "))}</div></div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div><div class="modal-b"><img src="${esc(c.data)}" alt="${esc(c.nombre)}" style="width:100%;border-radius:10px;border:1px solid var(--line)"></div></div>`);
+  const sub = [c.institucion,c.anio].filter(Boolean).join(" · ");
+  if(c.tipo==="pdf") return verPdf(c.nombre, sub, c.data, `${c.nombre}.pdf`);
+  capa(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="crT" style="width:min(900px,100%)"><div class="modal-h"><div><h2 id="crT">${esc(c.nombre)}</h2><div class="note">${esc(sub)}</div></div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn btn-primary" id="crDesc">${ICON.png}Descargar</button><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div></div><div class="modal-b"><div class="previa-img"><img src="${esc(c.data)}" alt="${esc(c.nombre)}"></div></div></div>`);
+  $("#crDesc").addEventListener("click",async()=>descargar(`${c.nombre}.${(c.data.match(/^data:image\/(\w+)/)||[,"jpg"])[1].replace("jpeg","jpg")}`, await (await fetch(c.data)).blob()));
 }
 async function descargarFicha(x, formato){
   if(!x) return;
   if(formato==="png"){
-    const el=$("#fichaPerfil"); if(!el) return; el.classList.add("exportando");
-    try{ const cv = await html2canvas(el,{scale:2,backgroundColor:temaActual()==="dark"?"#0A0A0A":"#ffffff",logging:false}); cv.toBlob(b=>descargar(`Perfil ${x.nombre}.png`, b), "image/png"); }
-    catch(e){ toast("No se pudo generar la imagen."); } finally{ el.classList.remove("exportando"); }
+    try{ descargar(`Perfil ${x.nombre}.png`, await fichaImagen(x)); bitacora("Ficha de perfil descargada", x.nombre); }
+    catch(e){ console.error(e); toast("No se pudo generar la imagen."); }
     return;
   }
   try{ pdfPerfil(x); bitacora("Ficha de perfil descargada", x.nombre); }catch(e){ console.error(e); toast("No se pudo generar el PDF."); }
 }
 /* Ficha profesional en PDF, dibujada con texto real (se puede seleccionar y se ve nítida al imprimir) */
-function pdfPerfil(x){
+function pdfPerfil(x, soloDatos=false){
   const { jsPDF } = window.jspdf; const pdf = new jsPDF({unit:"mm", format:"letter"});
   const W=215.9, H=279.4, M=18, negro=[12,12,12], gris=[100,100,100], suave=[240,240,240], acento=[11,122,99];
   const pl = planDe(x), certs = x.certificados||[];
@@ -1613,7 +1781,46 @@ function pdfPerfil(x){
   // pie
   pdf.setFillColor(...negro); pdf.rect(0,H-14,W,14,"F"); pdf.setTextColor(255,255,255); pdf.setFont("helvetica","normal"); pdf.setFontSize(8);
   pdf.text(`Agenda tu cita con Assistant · Tel. ${EMPRESA.telefono} · ${EMPRESA.correo}`, M, H-6); pdf.text(`Ficha generada el ${fechaLarga(hoy())}`, W-M, H-6, {align:"right"});
+  if(soloDatos) return pdf.output("arraybuffer");
   descargar(`Perfil ${x.nombre}.pdf`, pdf.output("blob"));
+}
+/* Ficha en imagen: se dibuja la misma ficha del PDF con pdf.js (html2canvas no entiende color-mix y fallaba) */
+async function fichaImagen(x){
+  const lib = await cargarPdfjs();
+  const doc = await lib.getDocument({data:new Uint8Array(pdfPerfil(x,true)), isEvalSupported:false}).promise;
+  const pag = await doc.getPage(1), vp = pag.getViewport({scale:3});
+  const cv = document.createElement("canvas"); cv.width=vp.width; cv.height=vp.height;
+  await pag.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise; doc.destroy();
+  return new Promise(ok=>cv.toBlob(ok,"image/png"));
+}
+/* Visor de PDF dentro de la app: todas las páginas, con botón de descarga */
+async function verPdf(titulo, sub, data, nombreArchivo){
+  capa(`<div class="modal visor-pdf" role="dialog" aria-modal="true" aria-labelledby="vpT"><div class="modal-h"><div><h2 id="vpT">${esc(titulo)}</h2>${sub?`<div class="note">${esc(sub)}</div>`:""}</div>
+    <div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn btn-primary" id="vpDesc">${ICON.pdf}Descargar</button><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div></div>
+    <div class="modal-b"><div class="vp-nav"><button type="button" class="btn" id="vpAnt" aria-label="Página anterior">‹</button><span class="num" id="vpPag">Cargando…</span><button type="button" class="btn" id="vpSig" aria-label="Página siguiente">›</button></div><div class="vp-hoja" id="vpHoja"></div></div></div>`);
+  const blob = await (await fetch(data)).blob();
+  $("#vpDesc").addEventListener("click",()=>descargar(nombreArchivo, blob));
+  try{
+    const lib = await cargarPdfjs();
+    const doc = await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer()), isEvalSupported:false}).promise;
+    let n = 1;
+    const pintar = async () => { const hoja=$("#vpHoja"); if(!hoja) return doc.destroy();
+      const pag = await doc.getPage(n), vp0 = pag.getViewport({scale:1});
+      const esc2 = Math.min(hoja.clientWidth/vp0.width, (innerHeight*.68)/vp0.height) * (devicePixelRatio||1), vp = pag.getViewport({scale:esc2});
+      const cv = document.createElement("canvas"); cv.width=vp.width; cv.height=vp.height; cv.style.width=(vp.width/(devicePixelRatio||1))+"px";
+      await pag.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise;
+      hoja.replaceChildren(cv); $("#vpPag").textContent=`Página ${n} de ${doc.numPages}`; $("#vpAnt").disabled=n<=1; $("#vpSig").disabled=n>=doc.numPages; };
+    $("#vpAnt").addEventListener("click",()=>{ if(n>1){ n--; pintar(); } });
+    $("#vpSig").addEventListener("click",()=>{ if(n<doc.numPages){ n++; pintar(); } });
+    await pintar();
+  }catch(e){ console.warn(e); $("#vpHoja").innerHTML=`<div class="empty"><b>No se pudo mostrar la vista previa</b>Puedes descargar el archivo con el botón de arriba.</div>`; }
+}
+/* Vista previa antes de guardar foto o banner */
+function previaImagen(titulo, data, redonda, alGuardar){
+  capa(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="piT" style="width:min(720px,100%)"><div class="modal-h"><h2 id="piT">${esc(titulo)}</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="modal-b"><div class="previa-img ${redonda?"redonda":""}"><img src="${esc(data)}" alt="Vista previa"></div><p class="note" style="margin:10px 0 0">Así se verá en tu perfil. Si no te gusta, cancela y elige otra imagen.</p></div>
+    <div class="modal-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn btn-primary" id="piOk">Guardar imagen</button></div></div>`);
+  $("#piOk").addEventListener("click",()=>{ cerrarCapa(); alGuardar(); });
 }
 
 /* ================= disponibilidad del médico =================
