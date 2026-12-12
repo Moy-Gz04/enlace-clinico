@@ -931,7 +931,7 @@ function datosAsistencia(me, mes){
   const base = atendidas.length + faltas.length, tasa = base ? Math.round(atendidas.length/base*100) : null;
   const semanas = [1,2,3,4,5].map(s=>{ const ini=(s-1)*7+1, fin=s*7; const en=c=>{ const dd=Number(c.fecha.slice(8)); return dd>=ini && dd<=fin; };
     return { s, a:atendidas.filter(en).length, f:faltas.filter(en).length }; }).filter(x=>x.s<5 || x.a+x.f);
-  return { atendidas:atendidas.length, faltas:faltas.length, canceladas:canceladas.length, tasa, semanas, faltasLista:faltas.sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)) };
+  return { atendidas:atendidas.length, faltas:faltas.length, canceladas:canceladas.length, tasa, semanas, atendidasLista:atendidas.sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)) };
 }
 const nombreMes = m => new Date(m+"-15T12:00").toLocaleDateString("es-MX",{month:"long",year:"numeric"}).replace(/^./,x=>x.toUpperCase());
 function vistaReportes(me){
@@ -975,10 +975,19 @@ function pdfReporte(me, mes, soloDatos=false){
   pdf.setTextColor(20,20,20); let y = 46;
   [["Tasa de asistencia", r.tasa===null?"—":r.tasa+"%"],["Asistieron", String(r.atendidas)],["No asistieron", String(r.faltas)],["Canceladas", String(r.canceladas)]].forEach(([k,v],i)=>{ const x=M+i*44;
     pdf.setDrawColor(220,220,220); pdf.roundedRect(x,y-8,40,24,3,3); pdf.setFontSize(8); pdf.setTextColor(110,110,110); pdf.text(k,x+4,y-1); pdf.setFontSize(16); pdf.setTextColor(20,20,20); pdf.setFont("helvetica","bold"); pdf.text(v,x+4,y+10); pdf.setFont("helvetica","normal"); });
-  y += 32; pdf.setFontSize(12); pdf.setFont("helvetica","bold"); pdf.text("Por semana",M,y); y += 7; pdf.setFontSize(10); pdf.setFont("helvetica","normal");
-  r.semanas.forEach(s=>{ const tot=s.a+s.f; pdf.text(`Semana ${s.s}`,M,y); pdf.text(`${s.a} de ${tot} asistieron`,M+30,y); pdf.text(tot?`${Math.round(s.a/tot*100)}%`:"—",W-M,y,{align:"right"}); y += 7; });
-  if(r.faltasLista.length){ y += 6; pdf.setFontSize(12); pdf.setFont("helvetica","bold"); pdf.text("Pacientes que no asistieron",M,y); y += 7; pdf.setFontSize(10); pdf.setFont("helvetica","normal");
-    r.faltasLista.forEach(c=>{ if(y>275){ pdf.addPage(); y=20; } pdf.text(`${fechaCorta(c.fecha)} · ${h12(c.hora)}`,M,y); pdf.text(String(c.paciente?.nombre||""),M+40,y); pdf.text(String(c.folio||""),W-M,y,{align:"right"}); y += 6; }); }
+  y += 32; pdf.setFontSize(12); pdf.setFont("helvetica","bold"); pdf.text("Pacientes atendidos",M,y); y += 6;
+  // tabla: fecha, hora, paciente, edad, motivo, teléfono, folio
+  const cols = [["Fecha",M+2],["Hora",M+18],["Paciente",M+36],["Edad",M+78],["Motivo",M+90],["Teléfono",M+123],["Folio",W-M-2]];
+  const cabecera = () => { pdf.setFillColor(...verde); pdf.rect(M,y,W-2*M,8,"F"); pdf.setTextColor(255,255,255); pdf.setFont("helvetica","bold"); pdf.setFontSize(8.5);
+    cols.forEach(([t,x],i)=>pdf.text(t,x,y+5.4,i===cols.length-1?{align:"right"}:{})); y += 8; pdf.setTextColor(30,30,30); pdf.setFont("helvetica","normal"); };
+  const corta = (t,n) => { t=String(t||""); return t.length>n ? t.slice(0,n-1)+"…" : t; };
+  cabecera();
+  if(!r.atendidasLista.length){ pdf.setTextColor(120,120,120); pdf.text("No hubo pacientes atendidos en este mes.",M+2,y+6); y += 10; }
+  r.atendidasLista.forEach((c,i)=>{ if(y>272){ pdf.addPage(); y=20; cabecera(); }
+    if(i%2){ pdf.setFillColor(243,247,245); pdf.rect(M,y,W-2*M,7,"F"); }
+    const fila = [fechaCorta(c.fecha), h12(c.hora), corta(c.paciente?.nombre,24), c.paciente?.edad?`${c.paciente.edad} a`:"—", corta(c.paciente?.motivo||"Consulta",19), c.paciente?.telefono||"—", c.folio||""];
+    pdf.setFontSize(8.5); fila.forEach((t,k)=>pdf.text(String(t),cols[k][1],y+4.8,k===fila.length-1?{align:"right"}:{})); y += 7; });
+  pdf.setDrawColor(220,220,220); pdf.line(M,y,W-M,y); y += 6; pdf.setFontSize(9); pdf.setTextColor(90,90,90); pdf.text(`Total de pacientes atendidos: ${r.atendidasLista.length}`,M,y);
   pdf.setFontSize(8); pdf.setTextColor(120,120,120); pdf.text(`Generado el ${fechaLarga(hoy())} · Assistant`,M,290);
   if(soloDatos) return pdf.output("arraybuffer");
   descargar(`Reporte de asistencia ${mes}.pdf`, pdf.output("blob"));
