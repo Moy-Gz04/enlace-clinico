@@ -373,6 +373,7 @@ const ICON = {
   medicos:svg('<path d="M6 3v6a4 4 0 0 0 8 0V3"/><path d="M10 13v3a5 5 0 0 0 10 0v-2"/><circle cx="20" cy="12" r="2"/>'),
   camara:svg('<path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>'),
   reloj:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  reportes:svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   sala:svg('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4M7 9h3M7 12h6"/>'),
   campana:svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
   campana_on:svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M2.6 6.2A9.5 9.5 0 0 1 5 2.6M21.4 6.2A9.5 9.5 0 0 0 19 2.6"/>'),
@@ -562,8 +563,8 @@ function enlazarCambio(){
 
 /* ================= marco de la app ================= */
 const NAV_ADMIN = [["panel","Panel"],["agendar","Agendar"],["citas","Citas"],["mensajes","Mensajes"],["medicos","Médicos"],["sala","Sala de espera"],["planes","Planes"],["verificar","Verificar"],["bitacora","Bitácora"]];
-const NAV_DOC = [["agenda","Mis citas"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
-const NAV_DOC_ADMIN = [["agenda","Mis citas"],["pacientes","Pacientes"],["caja","Caja"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
+const NAV_DOC = [["agenda","Mis citas"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["reportes","Reportes"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
+const NAV_DOC_ADMIN = [["agenda","Mis citas"],["pacientes","Pacientes"],["caja","Caja"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["reportes","Reportes"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
 const NAV_RECEP = [["hoy","Hoy"],["agendar","Agendar"],["citas","Citas"],["pacientes","Pacientes"],["caja","Caja"],["sala","Sala de espera"],["verificar","Verificar"],["horario","Horario"],["cuenta","Mi cuenta"]];
 const navActual = () => esAdmin() ? NAV_ADMIN : esRecep() ? NAV_RECEP : (miDoctor() && tieneAdmin(miDoctor()) ? NAV_DOC_ADMIN : NAV_DOC);
 function arrancarApp(){
@@ -626,7 +627,7 @@ function render(){
   } else {
     const me = miDoctor();
     if(!me){ v.innerHTML = `<div class="panel empty"><b>Tu cuenta no está ligada a un consultorio</b>Pide a tu recepción que revise tu perfil.</div>`; return; }
-    v.innerHTML = S.vista==="pacientes" && tieneAdmin(me) ? vistaPacientes() : S.vista==="caja" && tieneAdmin(me) ? vistaCaja() : S.vista==="mensajes" ? vistaMensajes() : S.vista==="cuenta" ? vistaCuenta(me) : S.vista==="perfil" ? vistaPerfil(me, true) : S.vista==="planes" ? vistaPlanesMedico(me) : S.vista==="verificar" ? vistaVerificar() : vistaMedico(me);
+    v.innerHTML = S.vista==="pacientes" && tieneAdmin(me) ? vistaPacientes() : S.vista==="caja" && tieneAdmin(me) ? vistaCaja() : S.vista==="mensajes" ? vistaMensajes() : S.vista==="cuenta" ? vistaCuenta(me) : S.vista==="perfil" ? vistaPerfil(me, true) : S.vista==="planes" ? vistaPlanesMedico(me) : S.vista==="reportes" ? vistaReportes(me) : S.vista==="verificar" ? vistaVerificar() : vistaMedico(me);
   }
   enlazar();
   const nuevo = $("#chatTexto"); if(nuevo){ nuevo.value = S.chatBorrador[S.chatCon||"_"]||""; autoAltura(nuevo); if(conFoco) nuevo.focus(); }
@@ -920,6 +921,59 @@ function vistaPlanesAdmin(){
   ${seccionBanco(true)}
   <div class="planes">${planes().map(p=>tarjetaPlan(p,{accion:`<footer class="plancard-pie"><span class="note">${porPlan(p.id)} médico${porPlan(p.id)===1?"":"s"}</span><button type="button" class="btn btn-sm" data-plan-edit="${esc(p.id)}">Editar</button></footer>`})).join("")}</div>`;
 }
+/* ================= reportes del médico (plan Profesional en adelante) ================= */
+let mesReporte = null;
+const conReportes = me => { const p = planDe(me), pro = planPorId("profesional"); return !p.prueba && !!pro && (p.precio||0) >= (pro.precio||0); };
+function datosAsistencia(me, mes){
+  const t = hoy(), l = d().citas.filter(c=>c.doctorId===me.id && c.fecha.slice(0,7)===mes && c.fecha<=t);
+  const atendidas = l.filter(c=>c.estado==="atendida"), canceladas = l.filter(c=>c.estado==="cancelada");
+  const faltas = l.filter(c=>c.estado==="confirmada" && c.fecha<t);
+  const base = atendidas.length + faltas.length, tasa = base ? Math.round(atendidas.length/base*100) : null;
+  const semanas = [1,2,3,4,5].map(s=>{ const ini=(s-1)*7+1, fin=s*7; const en=c=>{ const dd=Number(c.fecha.slice(8)); return dd>=ini && dd<=fin; };
+    return { s, a:atendidas.filter(en).length, f:faltas.filter(en).length }; }).filter(x=>x.s<5 || x.a+x.f);
+  return { atendidas:atendidas.length, faltas:faltas.length, canceladas:canceladas.length, tasa, semanas, faltasLista:faltas.sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)) };
+}
+const nombreMes = m => new Date(m+"-15T12:00").toLocaleDateString("es-MX",{month:"long",year:"numeric"}).replace(/^./,x=>x.toUpperCase());
+function vistaReportes(me){
+  if(!conReportes(me)) return `<div class="head"><div><h1>Reportes</h1></div></div>
+    <section class="panel panel-b rep-bloqueo"><span class="rep-candado">${ICON.reportes}</span><h2>Reportes de asistencia</h2><p>Consulta cuántos pacientes asistieron a su cita y tu tasa de asistencia de cada mes, y descárgalo en PDF. Está incluido desde el plan <b>Profesional</b>.</p>
+    <button type="button" class="btn btn-primary" data-v="planes">Mejorar mi plan</button></section>`;
+  const mes = mesReporte || hoy().slice(0,7), r = datosAsistencia(me, mes), max = Math.max(1,...r.semanas.map(s=>s.a+s.f));
+  const tono = r.tasa===null ? "" : r.tasa>=85 ? "ok" : r.tasa>=70 ? "warn" : "bad";
+  return `<div class="head"><div><div class="eyebrow">Plan ${esc(planDe(me).nombre)}</div><h1>Reportes</h1></div><button type="button" class="btn btn-primary" data-rep-pdf>${ICON.pdf}Descargar PDF</button></div>
+  <section class="panel rep">
+    <div class="panel-h ag-h"><div><h2>Asistencia · ${esc(nombreMes(mes))}</h2><small class="note">Citas hasta hoy. Las canceladas no cuentan en la tasa.</small></div>
+      <div class="ag-nav"><button type="button" class="btn" data-rep-mes="-1" aria-label="Mes anterior">‹</button><button type="button" class="btn" data-rep-mes="1" aria-label="Mes siguiente" ${mes>=hoy().slice(0,7)?"disabled":""}>›</button></div></div>
+    <div class="rep-kpis">
+      <div class="rep-tasa ${tono}" style="--p:${r.tasa||0}"><div class="rep-anillo"><b class="num">${r.tasa===null?"—":r.tasa+"%"}</b></div><span>Tasa de asistencia</span></div>
+      <div class="rep-kpi"><span>Asistieron</span><b class="num">${r.atendidas}</b></div>
+      <div class="rep-kpi"><span>No asistieron</span><b class="num">${r.faltas}</b></div>
+      <div class="rep-kpi"><span>Canceladas</span><b class="num">${r.canceladas}</b></div>
+    </div>
+    <div class="rep-semanas">${r.semanas.map(s=>`<div class="rep-sem"><div class="rep-barra"><i class="a" style="height:${s.a/max*100}%" title="${s.a} asistieron"></i><i class="f" style="height:${s.f/max*100}%" title="${s.f} no asistieron"></i></div><small>Semana ${s.s}</small><span class="num">${s.a}/${s.a+s.f}</span></div>`).join("")}</div>
+    <div class="rep-ley"><span><i class="a"></i>Asistieron</span><span><i class="f"></i>No asistieron</span></div>
+  </section>`;
+}
+function pdfReporte(me, mes){
+  const { jsPDF } = window.jspdf, pdf = new jsPDF(), r = datosAsistencia(me, mes), W = 210, M = 18, verde = [14,138,95];
+  pdf.setFillColor(...verde); pdf.rect(0,0,W,30,"F"); pdf.setTextColor(255,255,255); pdf.setFont("helvetica","bold"); pdf.setFontSize(18); pdf.text("Reporte de asistencia",M,15);
+  pdf.setFont("helvetica","normal"); pdf.setFontSize(10); pdf.text(`${me.nombre} · ${me.especialidad||""}`,M,23); pdf.text(nombreMes(mes),W-M,23,{align:"right"});
+  pdf.setTextColor(20,20,20); let y = 46;
+  [["Tasa de asistencia", r.tasa===null?"—":r.tasa+"%"],["Asistieron", String(r.atendidas)],["No asistieron", String(r.faltas)],["Canceladas", String(r.canceladas)]].forEach(([k,v],i)=>{ const x=M+i*44;
+    pdf.setDrawColor(220,220,220); pdf.roundedRect(x,y-8,40,24,3,3); pdf.setFontSize(8); pdf.setTextColor(110,110,110); pdf.text(k,x+4,y-1); pdf.setFontSize(16); pdf.setTextColor(20,20,20); pdf.setFont("helvetica","bold"); pdf.text(v,x+4,y+10); pdf.setFont("helvetica","normal"); });
+  y += 32; pdf.setFontSize(12); pdf.setFont("helvetica","bold"); pdf.text("Por semana",M,y); y += 7; pdf.setFontSize(10); pdf.setFont("helvetica","normal");
+  r.semanas.forEach(s=>{ const tot=s.a+s.f; pdf.text(`Semana ${s.s}`,M,y); pdf.text(`${s.a} de ${tot} asistieron${tot?` (${Math.round(s.a/tot*100)}%)`:""}`,M+30,y);
+    pdf.setFillColor(235,235,235); pdf.rect(M+95,y-3.5,75,4,"F"); if(tot){ pdf.setFillColor(...verde); pdf.rect(M+95,y-3.5,75*s.a/tot,4,"F"); } y += 8; });
+  if(r.faltasLista.length){ y += 6; pdf.setFontSize(12); pdf.setFont("helvetica","bold"); pdf.text("Pacientes que no asistieron",M,y); y += 7; pdf.setFontSize(10); pdf.setFont("helvetica","normal");
+    r.faltasLista.forEach(c=>{ if(y>275){ pdf.addPage(); y=20; } pdf.text(`${fechaCorta(c.fecha)} · ${h12(c.hora)}`,M,y); pdf.text(String(c.paciente?.nombre||""),M+40,y); pdf.text(String(c.folio||""),W-M,y,{align:"right"}); y += 6; }); }
+  pdf.setFontSize(8); pdf.setTextColor(120,120,120); pdf.text(`Generado el ${fechaLarga(hoy())} · Assistant`,M,290);
+  descargar(`Reporte de asistencia ${mes}.pdf`, pdf.output("blob"));
+}
+document.addEventListener("click", e=>{
+  const m = e.target.closest("[data-rep-mes]"); if(m){ const [a,b]=(mesReporte||hoy().slice(0,7)).split("-").map(Number); const dt=new Date(a,b-1+Number(m.dataset.repMes),1); mesReporte=`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,"0")}`; render(); return; }
+  if(e.target.closest("[data-rep-pdf]")){ const me=miDoctor(); if(me && conReportes(me)) try{ pdfReporte(me, mesReporte||hoy().slice(0,7)); }catch(err){ console.error(err); toast("No se pudo generar el PDF."); } }
+});
+
 function vistaPlanesMedico(me){
   const actual = planDe(me), pend = d().solicitudes.find(o=>o.doctorId===me.id && o.estado==="pendiente");
   const ultima = d().solicitudes.filter(o=>o.doctorId===me.id && o.estado!=="pendiente").sort((a,b)=>b.resuelta?.localeCompare(a.resuelta||"")||0)[0];
