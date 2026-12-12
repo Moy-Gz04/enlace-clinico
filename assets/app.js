@@ -1223,7 +1223,17 @@ function citaCreada(c){
   setTimeout(()=>$("#okIr")?.focus(),60);
 }
 function pedirSalida(){
-  confirmar("Cerrar sesión", "¿Seguro que quieres salir? Tendrás que volver a escribir tu usuario y contraseña.", ()=>cerrarSesion(), false);
+  const doc = miDoctor(), nombre = doc?.nombre || S.usuario?.nombre || "Recepción";
+  capa(`<div class="modal flotante modal-salida" role="alertdialog" aria-modal="true" aria-labelledby="slT" aria-describedby="slD">
+    <div class="salida-b">
+      <span class="salida-ico" aria-hidden="true">${ICON.salir}</span>
+      <h2 id="slT">¿Cerrar sesión?</h2>
+      <p id="slD">Tendrás que volver a escribir tu usuario y contraseña para entrar.</p>
+      <div class="salida-cuenta">${doc?avatarDe(doc):`<span class="avatar" style="--c:#10242A">${esc(iniciales(nombre||S.usuario?.usuario))}</span>`}<span><b>${esc(nombre)}</b><small>@${esc(S.usuario?.usuario||"")}</small></span></div>
+    </div>
+    <div class="salida-f"><button type="button" class="btn btn-danger" id="slOk">${ICON.salir}Cerrar sesión</button><button type="button" class="btn" data-cerrar>Cancelar</button></div>
+  </div>`);
+  $("#slOk").addEventListener("click",()=>{ cerrarCapa(); cerrarSesion(); });
 }
 function ventanaPago(dt){
   capa(`<div class="modal flotante pago" role="alertdialog" aria-modal="true" aria-labelledby="pgT" style="width:min(520px,100%)">
