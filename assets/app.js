@@ -1126,8 +1126,7 @@ function vistaMedico(me){
     <div class="panel kpi"><span>Consultorio</span><b style="font-size:16px;line-height:1.3">${esc(me.consultorio)}</b><small>${esc(me.direccion||"")}</small></div>
   </div>
   ${avisoPlan(me)}
-  ${agendaDiaria(me, mias)}
-  ${historialConsultas(me)}`;
+  ${carruselMedico(me, mias)}`;
 }
 
 /* Avisos del plan: preventivo cuando quedan 10 citas o pocos días, y "mejora tu plan" cuando se termina */
@@ -1150,7 +1149,7 @@ function toastAvisoPlan(){ const me = miDoctor(); if(avisoPlanMostrado || !me) r
 
 /* Agenda del día por horas: cada cita ocupa su bloque según hora y duración */
 let diaAgenda = null;
-const AG_PX = 100; // alto de una hora
+let AG_PX = 100; // alto de una hora; se ajusta para que el día quepa en la pantalla
 function agendaDiaria(me, mias){
   const t = hoy(), f = diaAgenda || t;
   const l = mias.filter(c=>c.fecha===f).sort((a,b)=>a.hora.localeCompare(b.hora));
@@ -1158,23 +1157,48 @@ function agendaDiaria(me, mias){
   let ini = trabaja && h.inicio ? Math.floor(minutos(h.inicio)/60) : 8, fin = trabaja && h.fin ? Math.ceil(minutos(h.fin)/60) : 18;
   l.forEach(c=>{ const m=minutos(c.hora); ini=Math.min(ini,Math.floor(m/60)); fin=Math.max(fin,Math.ceil((m+durCita(c,me))/60)); });
   const horas = []; for(let x=ini; x<=fin; x++) horas.push(x);
+  AG_PX = Math.round(Math.max(76, Math.min(100, (innerHeight - 430) / Math.max(1, fin-ini))));
   const ahora = new Date(), mAhora = ahora.getHours()*60+ahora.getMinutes();
   const linea = f===t && mAhora>=ini*60 && mAhora<=fin*60 ? `<div class="ag-ahora" style="top:${(mAhora-ini*60)/60*AG_PX}px"><span class="num">${esc(h12(`${String(ahora.getHours()).padStart(2,"0")}:${String(ahora.getMinutes()).padStart(2,"0")}`))}</span></div>` : "";
   const bloques = l.map(c=>{ const m=minutos(c.hora), dur=durCita(c,me), finC=m+dur;
     const hFin = `${String(Math.floor(finC/60)).padStart(2,"0")}:${String(finC%60).padStart(2,"0")}`;
     const est = c.estado==="atendida" ? "hecha" : c.enConsulta ? "ahora" : f===t && finC<mAhora ? "pasada" : "conf";
-    return `<button type="button" class="ag-cita ${est}" data-ticket="${esc(c.id)}" style="top:${(m-ini*60)/60*AG_PX+2}px;height:${Math.max(dur/60*AG_PX-4,30)}px">
+    return `<button type="button" class="ag-cita ${est} ${dur/60*AG_PX<34?"compacta":""}" data-ticket="${esc(c.id)}" style="top:${(m-ini*60)/60*AG_PX+2}px;height:${Math.max(dur/60*AG_PX-4,30)}px">
       ${svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>')}<span class="ag-txt"><b>${esc(c.paciente?.nombre)}${c.paciente?.edad?` <em>${esc(c.paciente.edad)} años</em>`:""}</b>
         <small>${[c.paciente?.motivo||"Consulta", c.paciente?.telefono?"Tel. "+c.paciente.telefono:"", c.notas?"Nota: "+c.notas:""].filter(Boolean).map(esc).join(" · ")}</small></span>
       <span class="ag-hora"><span class="num">${esc(h12(c.hora))} – ${esc(h12(hFin))}</span><span class="mono">${esc(c.folio||"")}</span></span></button>`; }).join("");
   return `<section class="panel agenda-dia">
     <div class="panel-h ag-h"><div><h2>${f===t?"Hoy":esc(fechaLarga(f))}</h2><small class="note">${l.length?`${l.length} cita${l.length>1?"s":""}`:"Sin citas"}${trabaja?` · horario ${esc(h12(h.inicio))} – ${esc(h12(h.fin))}`:" · no es día de consulta"}</small></div>
       <div class="ag-nav"><button type="button" class="btn" data-ag-dia="-1" aria-label="Día anterior">‹</button>${f!==t?`<button type="button" class="btn" data-ag-dia="0">Hoy</button>`:""}<button type="button" class="btn" data-ag-dia="1" aria-label="Día siguiente">›</button></div></div>
-    <div class="ag-grid" style="height:${(fin-ini)*AG_PX}px">
+    ${!trabaja && !l.length ? `<div class="empty ag-libre"><b>No es día de consulta</b>Usa ‹ › para ver otros días.</div>` : `<div class="ag-grid" style="height:${(fin-ini)*AG_PX}px">
       ${horas.map(x=>`<div class="ag-linea" style="top:${(x-ini)*AG_PX}px"><span class="num">${esc(h12(String(x).padStart(2,"0")+":00"))}</span></div>`).join("")}
       ${linea}${bloques}
-    </div></section>`;
+    </div>`}</section>`;
 }
+/* Mis citas en carrusel: agenda, historial y canceladas se deslizan de lado en vez de apilarse */
+let slideMedico = 0;
+function carruselMedico(me, mias){
+  const canc = d().citas.filter(c=>c.doctorId===me.id && c.estado==="cancelada").length, hechas = d().citas.filter(c=>c.doctorId===me.id && c.consulta).length;
+  const tabs = [["Agenda",""],["Historial de consultas",hechas],["Canceladas",canc]];
+  setTimeout(altoCarrusel, 0);
+  return `<div class="carrusel" data-slide="${slideMedico}">
+    <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${t}${n!==""?` <span class="chip ${i===2?"bad":"neu"}">${n}</span>`:""}</button>`).join("")}</div>
+    <div class="car-ventana"><div class="car-pista" style="transform:translateX(-${slideMedico*100}%)">
+      <div class="car-slide" ${slideMedico!==0?"inert":""}>${agendaDiaria(me, mias)}</div>
+      ${historialConsultas(me).map((h,i)=>`<div class="car-slide" ${slideMedico!==i+1?"inert":""}>${h}</div>`).join("")}
+    </div></div></div>`;
+}
+const irSlide = i => { slideMedico = Math.max(0, Math.min(2, i)); const c = $(".carrusel"); if(!c) return;
+  c.querySelector(".car-pista").style.transform = `translateX(-${slideMedico*100}%)`;
+  c.querySelectorAll(".car-tab").forEach((b,k)=>b.setAttribute("aria-selected", String(k===slideMedico)));
+  c.querySelectorAll(".car-slide").forEach((s,k)=>s.toggleAttribute("inert", k!==slideMedico)); altoCarrusel(); };
+// la ventana mide lo que la sección visible, así no queda espacio vacío abajo
+const altoCarrusel = () => { const c = $(".carrusel"); if(!c) return; const s = c.querySelectorAll(".car-slide")[slideMedico]; if(s) c.querySelector(".car-ventana").style.height = s.offsetHeight+"px"; };
+document.addEventListener("click", e=>{ const b=e.target.closest("[data-car]"); if(b) irSlide(Number(b.dataset.car)); });
+// deslizar con el dedo en el celular
+let carX = null;
+document.addEventListener("touchstart", e=>{ carX = e.target.closest(".car-ventana") ? e.touches[0].clientX : null; }, {passive:true});
+document.addEventListener("touchend", e=>{ if(carX===null) return; const dx = e.changedTouches[0].clientX - carX; carX = null; if(Math.abs(dx)>60) irSlide(slideMedico + (dx<0?1:-1)); }, {passive:true});
 document.addEventListener("click", e=>{ const b=e.target.closest("[data-ag-dia]"); if(!b) return; const n=Number(b.dataset.agDia); diaAgenda = n ? addDays(diaAgenda||hoy(), n) : null; render(); });
 
 /* ================= insignias ================= */
@@ -1305,9 +1329,9 @@ function cancelarConMotivo(c){
 function historialConsultas(me){
   const l = d().citas.filter(c=>c.doctorId===me.id && c.consulta).sort((a,b)=>(b.consulta.fecha||"").localeCompare(a.consulta.fecha||"")).slice(0,30);
   const canc = d().citas.filter(c=>c.doctorId===me.id && c.estado==="cancelada").sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora)).slice(0,20);
-  return `<section class="panel"><div class="panel-h"><h2>Historial de consultas</h2><span class="chip neu">${l.length}</span></div>
-    ${l.length ? `<div class="banners">${l.slice(0,6).map(c=>`<button type="button" class="banner-cita hecha" data-ver-consulta="${esc(c.id)}"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b>${c.recetaPendiente?'<span class="chip warn">Receta por enviar</span>':'<span class="chip ok">Receta enviada</span>'}</span><small>${esc((c.consulta.resumen||"Sin resumen").slice(0,90))}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></button>`).join("")}</div>` : `<div class="empty"><b>Aún no hay consultas</b>Escanea el ticket del paciente y elige "Pasar a consulta".</div>`}</section>
-  ${canc.length?`<section class="panel"><div class="panel-h"><h2>Citas canceladas</h2><span class="chip bad">${canc.length}</span></div><div class="banners">${canc.slice(0,6).map(c=>`<div class="banner-cita cancel"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b><span class="chip bad">Cancelada</span></span><small>${esc(c.motivoCancelacion||"Sin motivo")}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></div>`).join("")}</div></section>`:""}`;
+  return [`<section class="panel"><div class="panel-h"><h2>Historial de consultas</h2><small class="note">Las ${Math.min(6,l.length)} más recientes</small></div>
+    ${l.length ? `<div class="banners">${l.slice(0,6).map(c=>`<button type="button" class="banner-cita hecha" data-ver-consulta="${esc(c.id)}"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b>${c.recetaPendiente?'<span class="chip warn">Receta por enviar</span>':'<span class="chip ok">Receta enviada</span>'}</span><small>${esc((c.consulta.resumen||"Sin resumen").slice(0,90))}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></button>`).join("")}</div>` : `<div class="empty"><b>Aún no hay consultas</b>Escanea el ticket del paciente y elige "Pasar a consulta".</div>`}</section>`,
+  `<section class="panel"><div class="panel-h"><h2>Citas canceladas</h2><small class="note">Las ${Math.min(6,canc.length)} más recientes</small></div>${canc.length?`<div class="banners">${canc.slice(0,6).map(c=>`<div class="banner-cita cancel"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b><span class="chip bad">Cancelada</span></span><small>${esc(c.motivoCancelacion||"Sin motivo")}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></div>`).join("")}</div>`:`<div class="empty"><b>Sin citas canceladas</b>Aquí verás las citas que se cancelen y su motivo.</div>`}</section>`];
 }
 
 /* ================= datos bancarios ================= */
