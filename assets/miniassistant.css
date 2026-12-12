@@ -1,0 +1,53 @@
+/* MiniAssistant: mismas proporciones y comportamiento de la mascota almohada,
+   con ropa de doctor. Se monta dentro de #ec-mascot .ecm-body. */
+#ec-mascot .ecm-trigger{aspect-ratio:auto;border-radius:22px}
+#ec-mascot .ecm-body{aspect-ratio:auto;font-size:0;animation:none}
+.mia{position:relative;width:100%;aspect-ratio:1024/935;transform-origin:50% 90%;animation:miaRespirar 5s ease-in-out infinite}
+.mia-cuerpo{position:absolute;left:12.7%;top:11.6%;width:74.6%;height:74.2%;overflow:hidden;
+  border-radius:27% 27% 30% 30% / 29% 29% 31% 31%;
+  background:
+    radial-gradient(ellipse 55% 40% at 30% 18%,#ffffff 0%,rgba(255,255,255,0) 70%),
+    linear-gradient(180deg,#f4f9fd 0%,#e4eff8 40%,#cfe0ee 72%,#b8cde0 100%);
+  box-shadow:inset 0 -7px 12px rgba(110,140,175,.45),inset 0 4px 8px rgba(255,255,255,.95),inset -4px 0 9px rgba(130,155,190,.35),0 8px 18px rgba(16,36,42,.32)}
+.mia-ojo-mov{position:absolute;top:30%;width:10.2%;height:20.2%;z-index:2;transform:translate(var(--dx,0px),var(--dy,0px));transition:transform .14s ease-out}
+.mia-ojo-mov.izq{left:32.5%}
+.mia-ojo-mov.der{left:57.3%}
+.mia-ojo{position:absolute;inset:0;border-radius:50%;
+  background:radial-gradient(ellipse 60% 55% at 45% 40%,#2a2a30 0%,#0d0d10 70%,#050506 100%);
+  box-shadow:0 1px 1px rgba(255,255,255,.7);animation:miaParpadear 5.5s infinite}
+.mia-ojo::after{content:"";position:absolute;left:22%;top:9%;width:42%;height:24%;border-radius:50%;background:radial-gradient(ellipse,rgba(255,255,255,.85),rgba(255,255,255,0) 70%)}
+.mia-ropa{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.mia-pijama{fill:var(--accent,#0E8A5F)}
+.mia-pluma{stroke:var(--accent,#0E8A5F)}
+.mia-logo{position:absolute;left:5%;top:3%;width:30%;height:auto;transform:rotate(-6deg);z-index:3;
+  filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 4px rgba(255,255,255,.8)) drop-shadow(1px 2px 2px rgba(0,0,0,.3))}
+.mia-espejo{position:absolute;right:2%;top:-4%;width:38%;height:auto;z-index:3;transform:rotate(8deg);filter:drop-shadow(1px 3px 3px rgba(0,0,0,.3))}
+@keyframes miaRespirar{0%,100%{transform:scale(1)}50%{transform:scale(1.015,.99)}}
+@keyframes miaParpadear{0%,94%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+
+/* saludo / hablando: saltito */
+#ec-mascot[data-state=saludo] .mia,#ec-mascot[data-state=hablando] .mia{animation:miaSalto .45s cubic-bezier(.34,1.56,.64,1),miaRespirar 5s ease-in-out .45s infinite}
+@keyframes miaSalto{0%{transform:translateY(0)}40%{transform:translateY(-10px) scale(1.04,.97)}100%{transform:translateY(0)}}
+.ecm-trigger:hover .mia{animation:miaSalto .45s cubic-bezier(.34,1.56,.64,1)}
+
+/* dormido: ojos cerrados en curva, respiración lenta y zzZ */
+#ec-mascot[data-state=dormido] .mia{animation:miaDormir 4.5s ease-in-out infinite}
+#ec-mascot[data-state=dormido] .mia-ojo-mov{transform:none}
+#ec-mascot[data-state=dormido] .mia-ojo-mov.izq{left:27%}
+#ec-mascot[data-state=dormido] .mia-ojo-mov.der{left:63%}
+#ec-mascot[data-state=dormido] .mia-ojo{animation:none;box-shadow:none;border-radius:0;inset:28% -60% auto -60%;height:85%;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 18'%3E%3Cpath d='M2.5 5 Q12 16 21.5 5' fill='none' stroke='%23161a20' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}
+#ec-mascot[data-state=dormido] .mia-ojo::after{display:none}
+@keyframes miaDormir{0%,100%{transform:scale(1)}50%{transform:scale(1.025,.975)}}
+#ec-mascot .ecm-zzz{right:-4px;top:-6px;width:40px;height:46px;letter-spacing:0;font-size:0;animation:none}
+#ec-mascot .ecm-zzz span{position:absolute;left:0;bottom:0;font:800 14px/1 var(--f-display,system-ui),sans-serif;color:var(--accent,#0E8A5F);text-shadow:0 0 6px rgba(255,255,255,.9);opacity:0;animation:miaZ 3s ease-out infinite}
+#ec-mascot .ecm-zzz span:nth-child(2){animation-delay:1s;font-size:17px}
+#ec-mascot .ecm-zzz span:nth-child(3){animation-delay:2s;font-size:21px}
+@keyframes miaZ{0%{opacity:0;transform:translate(0,0) rotate(-8deg)}20%{opacity:1}100%{opacity:0;transform:translate(22px,-40px) rotate(10deg)}}
+
+@media (prefers-reduced-motion:reduce){
+  .mia,.mia-ojo,#ec-mascot .ecm-zzz span{animation:none!important}
+  #ec-mascot .ecm-zzz span{opacity:.8}
+  #ec-mascot .ecm-zzz span:nth-child(2){transform:translate(10px,-16px)}
+  #ec-mascot .ecm-zzz span:nth-child(3){transform:translate(20px,-32px)}
+}
