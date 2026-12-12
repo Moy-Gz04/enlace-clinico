@@ -926,9 +926,9 @@ function vistaPlanesMedico(me){
   const L = actual.limites||{}; const uso = actual.prueba ? citasDePrueba(me) : citasDelMes(me.id);
   return `
   <div class="head"><div><h1>Mi plan</h1></div></div>
-  <section class="panel panel-b miplan">
+  <section class="panel panel-b miplan miplan-actual">
     <div class="miplan-izq">
-      <span class="chip ${estadoSuscripcion(me).cls}">${esc(estadoSuscripcion(me).txt)}</span>
+      <div class="miplan-eyebrow"><span class="eyebrow">Tu plan actual</span><span class="chip ${estadoSuscripcion(me).cls}">${esc(estadoSuscripcion(me).txt)}</span></div>
       <div class="miplan-tit">${insigniaPlan(actual.id,"grande")}<h2>${esc(actual.nombre)}</h2></div>
       <p>${esc(actual.lema||"")}</p>
     </div>
@@ -940,7 +940,8 @@ function vistaPlanesMedico(me){
   ${pend?`<div class="banner">Solicitaste cambiar a <b>${esc(planPorId(pend.a).nombre)}</b> el ${esc(fechaHora(pend.fecha))}; tu recepción la revisará y te avisará. <button type="button" class="btn btn-sm" data-sol-cancelar="${esc(pend.id)}" style="margin-left:8px">Cancelar solicitud</button></div>`
         :ultima && ultima.estado==="rechazada" && (Date.now()-new Date(ultima.resuelta))<7*864e5?`<div class="banner">Tu solicitud de cambio a <b>${esc(planPorId(ultima.a).nombre)}</b> no se aprobó. Comunícate con tu recepción para más detalles.</div>`:""}
   ${seccionBanco(false, me)}
-  <div class="planes">${planes().filter(p=>p.activo || p.id===actual.id).filter(p=>!p.prueba || p.id===actual.id).map(p=>{
+  <h2 class="sub planes-medico-tit">Planes disponibles</h2>
+  <div class="planes planes-medico">${planes().filter(p=>p.activo || p.id===actual.id).filter(p=>!p.prueba || p.id===actual.id).map(p=>{
     const esActual = p.id===actual.id;
     const accion = esActual ? `<footer class="plancard-pie"><span class="note">Es tu plan actual</span></footer>`
       : `<footer class="plancard-pie"><button type="button" class="btn ${p.destacado?"btn-primary":""}" data-sol-plan="${esc(p.id)}" ${pend?"disabled":""}>${p.precio>(actual.precio||0)?"Mejorar a ":"Cambiar a "}${esc(p.nombre)}</button></footer>`;

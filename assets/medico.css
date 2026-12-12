@@ -16,6 +16,19 @@
 .cert-acciones .btn{justify-content:center;padding-inline:6px}
 .perfil.exportando .cert-acciones{display:none}
 
+/* Mi plan: el plan actual sobresale */
+.miplan-actual{position:relative;border:2px solid var(--accent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 14%,var(--surface)),var(--surface) 60%);box-shadow:0 18px 40px -22px color-mix(in srgb,var(--accent) 70%,transparent)}
+.miplan-eyebrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.miplan-eyebrow .eyebrow{color:var(--accent);font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:12px}
+.planes-medico-tit{margin:26px 0 12px}
+.planes-medico{align-items:stretch}
+.planes-medico .plancard{opacity:.82;transition:opacity .15s,transform .15s}
+.planes-medico .plancard:hover{opacity:1}
+.planes-medico .plancard.destacado:not(.actual){border-color:var(--line);box-shadow:none}
+.planes-medico .plancard.actual{opacity:1;border:2px solid var(--accent);transform:translateY(-6px);box-shadow:0 22px 44px -20px color-mix(in srgb,var(--accent) 75%,transparent);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 12%,var(--surface)),var(--surface) 55%)}
+.planes-medico .plancard.actual .sello.actual{background:var(--accent);color:var(--accent-ink)}
+.planes-medico .plancard.actual .plancard-pie .note{color:var(--accent);font-weight:700}
+
 /* visor de PDF: una página a la vez, sin barra deslizante */
 .visor-pdf{width:min(900px,100%)}
 .vp-nav{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:10px}
