@@ -201,3 +201,44 @@ button.banner-cita:hover{border-color:var(--c);transform:translateY(-2px)}
   border:1px solid var(--glass-brd);box-shadow:inset 0 1px 0 var(--glass-hi),0 10px 28px -14px var(--glass-sombra)}
 @media (max-width:640px){ .car-seg{padding:3px;min-width:0;flex:0 1 auto} .car-seg .car-tab{padding:6px 10px;font-size:13px} }
 @media (prefers-reduced-transparency:reduce){ .car-seg,.car-sala{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--surface)} }
+
+/* ── v2: resumen junto a las pestañas, citas con contorno iluminado, línea LED, logo de fondo ── */
+.car-tabs{flex-wrap:nowrap}
+.car-tabs .med-resumen{margin:0 0 0 auto;flex-wrap:nowrap;white-space:nowrap;overflow:hidden;min-width:0}
+.car-tabs .car-sala{margin-left:14px}
+@media (max-width:1100px){ .car-tabs .med-resumen{display:none} .car-tabs .car-sala{margin-left:auto} }
+
+/* logo de la marca de fondo, apenas perceptible */
+.agenda-dia{position:relative;isolation:isolate;overflow:hidden}
+.agenda-dia::before{content:"";position:absolute;inset:70px 0 0;z-index:-1;pointer-events:none;
+  background:url("logo-a-blanco.png") center/auto 72% no-repeat;opacity:.035;mix-blend-mode:screen}
+:root[data-theme="light"] .agenda-dia::before{background-image:url("logo-a-negro.png");opacity:.04;mix-blend-mode:multiply}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .agenda-dia::before{background-image:url("logo-a-negro.png");opacity:.04;mix-blend-mode:multiply}}
+
+/* citas: más grandes, sin franjas ni puntos; el estado se ve como luz en el contorno */
+.ag-cita{--c:var(--line);--luz:transparent;z-index:1;border:1px solid color-mix(in srgb,var(--c) 70%,transparent);border-left-width:1px;border-left-style:solid;border-radius:10px;padding:0 18px;
+  background:var(--surface);background-image:linear-gradient(180deg,color-mix(in srgb,var(--ink) 4%,transparent),transparent);
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--luz) 25%,transparent),0 0 14px -2px var(--luz),inset 0 1px 0 color-mix(in srgb,var(--ink) 6%,transparent)}
+.ag-cita::before{display:none}
+.ag-cita.conf{--c:var(--accent);--luz:color-mix(in srgb,var(--accent) 45%,transparent)}
+.ag-cita.ahora{--c:var(--warn);--luz:color-mix(in srgb,var(--warn) 55%,transparent);background-color:var(--surface)}
+.ag-cita.hecha{--c:var(--ok);--luz:color-mix(in srgb,var(--ok) 35%,transparent)}
+.ag-cita.pasada{--c:var(--line);--luz:transparent;border-style:solid;background:var(--surface)}
+.ag-cita.pasada .ag-txt b{color:var(--ink-3)}
+.ag-cita:hover{background:var(--surface);box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent),0 0 20px 0 var(--luz),inset 0 1px 0 color-mix(in srgb,var(--ink) 8%,transparent)}
+.ag-txt b{font-size:16px;font-weight:650}
+.ag-txt b em{font-size:14px}
+.ag-txt small{font-size:13px}
+.ag-hora{font-size:14.5px;color:var(--ink-2)}
+.ag-cita.compacta .ag-txt b{font-size:15px}
+.ag-cita.mini .ag-txt b{font-size:14px}
+.ag-cita.mini .ag-hora .num{font-size:13px}
+@media (prefers-reduced-motion:no-preference){
+  .ag-cita.ahora{animation:ag-respira 2.6s ease-in-out infinite}
+  @keyframes ag-respira{50%{box-shadow:0 0 0 1px color-mix(in srgb,var(--warn) 40%,transparent),0 0 22px 0 var(--luz)}}
+}
+
+/* línea de ahora: LED rojo que pasa por detrás de las citas, sin tacharlas */
+.ag-ahora{z-index:0;border-top:2px solid #ff3b3b;box-shadow:0 0 6px 1px rgba(255,59,59,.85),0 0 16px 2px rgba(255,59,59,.45)}
+.ag-ahora::before{background:#ff3b3b;width:8px;height:8px;left:-5px;top:-5px;box-shadow:0 0 8px 2px rgba(255,59,59,.9)}
+.ag-ahora span{color:#ff5a5a;text-shadow:0 0 8px rgba(255,59,59,.6);z-index:2}

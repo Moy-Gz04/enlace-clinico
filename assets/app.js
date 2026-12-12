@@ -1120,11 +1120,10 @@ function vistaMedico(me){
   const sig = prox.find(c=>!c.enConsulta && (c.fecha>t || minutos(c.hora)>=mYa));   // la próxima que falta, no la que ya está en consulta
   return `
   <div class="med-top">
-    <div class="med-hola"><small class="eyebrow">${esc(fechaLarga(t))}</small><h1>Hola, ${esc(me.nombre)}</h1>
-      <p class="med-resumen">${resumenMedico(t, deHoy, prox, sig)}</p></div>
+    <div class="med-hola"><small class="eyebrow">${esc(fechaLarga(t))}</small><h1>Hola, ${esc(me.nombre)}</h1></div>
   </div>
   ${avisoPlan(me)}
-  ${carruselMedico(me, mias)}`;
+  ${carruselMedico(me, mias, resumenMedico(t, deHoy, prox, sig))}`;
 }
 
 /* Resumen del día en una sola línea bajo el saludo (en lugar de tarjetas) */
@@ -1133,7 +1132,7 @@ function resumenMedico(t, deHoy, prox, sig){
   const partes = [`<b class="num">${n}</b> cita${n===1?"":"s"} hoy`];
   if(at) partes.push(`<b class="num">${at}</b> atendida${at===1?"":"s"}`);
   partes.push(`<b class="num">${sem}</b> en los próximos 7 días`);
-  partes.push(sig ? `Próxima: <b class="num">${esc(h12(sig.hora))}</b>${sig.fecha!==t?` del ${esc(fechaLarga(sig.fecha))}`:""}, ${esc(sig.paciente?.nombre||"paciente")}` : "Sin pendientes");
+  partes.push(sig ? `Próxima <b class="num">${esc(h12(sig.hora))}</b>${sig.fecha!==t?` del ${esc(fechaLarga(sig.fecha))}`:""} con ${esc(sig.paciente?.nombre||"paciente")}` : "Sin pendientes");
   return partes.join(`<span class="med-sep" aria-hidden="true"></span>`);
 }
 
@@ -1189,12 +1188,12 @@ function agendaDiaria(me, mias){
 }
 /* Mis citas en carrusel: agenda, historial y canceladas se deslizan de lado en vez de apilarse */
 let slideMedico = 0;
-function carruselMedico(me, mias){
+function carruselMedico(me, mias, resumen=""){
   const canc = d().citas.filter(c=>c.doctorId===me.id && c.estado==="cancelada").length, hechas = d().citas.filter(c=>c.doctorId===me.id && c.consulta).length;
   const tabs = [["Agenda",""],["Historial de consultas",hechas],["Canceladas",canc]];
   setTimeout(()=>{ altoCarrusel(); ajustarAgenda(); }, 0);
   return `<div class="carrusel" data-slide="${slideMedico}">
-    <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas"><div class="car-seg" style="--i:${slideMedico}">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${i===1?'<span>Historial<span class="tab-larga"> de consultas</span></span>':t}${n!==""?` <span class="car-num num">${n}</span>`:""}</button>`).join("")}</div><button type="button" class="btn car-sala" data-sala="${esc(me.id)}" aria-label="Sala de espera" title="Sala de espera">${ICON.sala}<span class="tab-larga">Sala de espera</span></button></div>
+    <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas"><div class="car-seg" style="--i:${slideMedico}">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${i===1?'<span>Historial<span class="tab-larga"> de consultas</span></span>':t}${n!==""?` <span class="car-num num">${n}</span>`:""}</button>`).join("")}</div>${resumen?`<p class="med-resumen">${resumen}</p>`:""}<button type="button" class="btn car-sala" data-sala="${esc(me.id)}" aria-label="Sala de espera" title="Sala de espera">${ICON.sala}<span class="tab-larga">Sala de espera</span></button></div>
     <div class="car-ventana"><div class="car-pista" style="transform:translateX(-${slideMedico*100}%)">
       <div class="car-slide" ${slideMedico!==0?"inert":""}>${agendaDiaria(me, mias)}</div>
       ${historialConsultas(me).map((h,i)=>`<div class="car-slide" ${slideMedico!==i+1?"inert":""}>${h}</div>`).join("")}
