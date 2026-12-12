@@ -1469,7 +1469,7 @@ function vistaPerfil(x, propio){
     <div style="display:flex;gap:8px;flex-wrap:wrap">${!propio?`<button type="button" class="btn" data-v="${esRecep()?"agendar":"medicos"}">${esRecep()?"Volver a agendar":"Volver a médicos"}</button>`:""}<button type="button" class="btn" data-ficha="png" data-doc="${esc(x.id)}">${ICON.png}Ficha en imagen</button><button type="button" class="btn btn-primary" data-ficha="pdf" data-doc="${esc(x.id)}">${ICON.pdf}Ficha en PDF</button></div></div>
   <article class="perfil panel" id="fichaPerfil">
     <div class="perfil-banner" ${x.banner?`style="background-image:url('${esc(x.banner)}')"`:`style="--c:${esc(x.color)}"`}>
-      ${propio?`<label class="perfil-cambiar" for="pfBanner">${ICON.png}<span>${x.banner?"Cambiar banner":"Agregar banner"}</span><input type="file" id="pfBanner" accept="image/jpeg,image/png,image/webp" hidden></label>`:""}
+      ${propio?`<label class="btn perfil-cambiar" for="pfBanner" role="button" tabindex="0">${ICON.png}<span>${x.banner?"Cambiar banner":"Agregar banner"}</span><input type="file" id="pfBanner" accept="image/jpeg,image/png,image/webp" hidden></label>`:""}
     </div>
     <div class="perfil-cuerpo">
       <div class="perfil-id">
@@ -1484,7 +1484,7 @@ function vistaPerfil(x, propio){
           <h3>Sobre ${propio?"mí":esc(x.nombre.split(" ").slice(0,2).join(" "))}</h3>
           ${x.descripcion?`<p class="perfil-desc">${esc(x.descripcion)}</p>`:`<p class="note">${propio?"Aún no escribes tu descripción. Cuéntale a tus pacientes tu experiencia y cómo atiendes.":"El médico aún no agrega su descripción."}</p>`}
           <h3>Certificados y cédulas</h3>
-          ${certs.length?`<ul class="insignias">${certs.map((c,i)=>`<li><button type="button" class="insignia-cert" data-cert="${esc(c.id)}" data-doc="${esc(x.id)}" style="--tono:${TONOS_CERT[i%TONOS_CERT.length]}">${medallon(c)}<b>${esc(c.nombre)}</b><small>${esc([c.institucion,c.anio].filter(Boolean).join(" · ")||" ")}</small><em>${c.tipo==="pdf"?"Ver PDF":"Ver documento"}</em></button>${propio?`<button type="button" class="x quitar-cert" data-cert-quitar="${esc(c.id)}" aria-label="Quitar ${esc(c.nombre)}">${ICON.cerrar}</button>`:""}</li>`).join("")}</ul>`:`<p class="note">${propio?"Agrega tus títulos, cédulas o diplomados para dar más confianza.":"Sin certificados adjuntos."}</p>`}
+          ${certs.length?`<ul class="insignias">${certs.map((c,i)=>`<li><button type="button" class="insignia-cert" data-cert="${esc(c.id)}" data-doc="${esc(x.id)}" style="--tono:${TONOS_CERT[i%TONOS_CERT.length]}">${medallon(c)}<b>${esc(c.nombre)}</b><small>${esc([c.institucion,c.anio].filter(Boolean).join(" · ")||" ")}</small></button><span class="cert-acciones"><button type="button" class="btn btn-sm" data-cert="${esc(c.id)}" data-doc="${esc(x.id)}">Vista previa</button><button type="button" class="btn btn-sm" data-cert-desc="${esc(c.id)}" data-doc="${esc(x.id)}" aria-label="Descargar ${esc(c.nombre)}">Descargar</button></span>${propio?`<button type="button" class="x quitar-cert" data-cert-quitar="${esc(c.id)}" aria-label="Quitar ${esc(c.nombre)}">${ICON.cerrar}</button>`:""}</li>`).join("")}</ul>`:`<p class="note">${propio?"Agrega tus títulos, cédulas o diplomados para dar más confianza.":"Sin certificados adjuntos."}</p>`}
         </section>
         <aside class="perfil-datos">
           <div class="perfil-costo"><small>Consulta</small><b class="num">${x.costoConsulta?dinero(x.costoConsulta):"—"}</b></div>
@@ -1522,9 +1522,14 @@ function enlazarPerfil(){
   v.querySelectorAll("[data-ver-perfil]").forEach(b=>b.addEventListener("click",()=>{ S.perfilDe=b.dataset.verPerfil; S.vista="perfil"; render(); window.scrollTo({top:0}); }));
   v.querySelectorAll("[data-ficha]").forEach(b=>b.addEventListener("click",()=>descargarFicha(docById(b.dataset.doc), b.dataset.ficha)));
   v.querySelectorAll("[data-cert]").forEach(b=>b.addEventListener("click",()=>verCertificado(docById(b.dataset.doc), b.dataset.cert)));
+  v.querySelectorAll("[data-cert-desc]").forEach(b=>b.addEventListener("click",async()=>{ const c=(docById(b.dataset.doc)?.certificados||[]).find(o=>o.id===b.dataset.certDesc); if(!c) return;
+    descargar(`${c.nombre}.${c.tipo==="pdf"?"pdf":(c.data.match(/^data:image\/(\w+)/)||[,"jpg"])[1].replace("jpeg","jpg")}`, await (await fetch(c.data)).blob()); }));
+  v.querySelectorAll("label.perfil-cambiar").forEach(l=>l.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); l.click(); } }));
   const fich = v.querySelector("[data-cert]"); if(fich) miniaturasPdf(docById(fich.dataset.doc));
   const me = miDoctor(); if(!me || !$("#fPerfil")) return;
-  const guardarImg = async (input, campo, fn) => { const f=input.files?.[0]; if(!f) return; try{ exigir("medico", me.id); const data = await fn(f); me[campo]=data; bitacora(campo==="foto"?"Foto de perfil actualizada":"Banner actualizado", me.nombre); if(Store.guardar()){ render(); toast("Imagen actualizada"); } }catch(e){ toast(e.message||"No se pudo cargar la imagen."); } };
+  const guardarImg = async (input, campo, fn) => { const f=input.files?.[0]; if(!f) return; input.value=""; try{ exigir("medico", me.id); const data = await fn(f);
+    previaImagen(campo==="foto"?"Vista previa de tu foto":"Vista previa del banner", data, campo==="foto", ()=>intentar(()=>{ me[campo]=data; bitacora(campo==="foto"?"Foto de perfil actualizada":"Banner actualizado", me.nombre); if(Store.guardar()){ render(); toast("Imagen actualizada"); } }));
+  }catch(e){ toast(e.message||"No se pudo cargar la imagen."); } };
   $("#pfFoto")?.addEventListener("change",e=>guardarImg(e.target,"foto",f=>recortarCuadrado(f,360)));
   $("#pfBanner")?.addEventListener("change",e=>guardarImg(e.target,"banner",f=>reducirImagen(f,1500,520,.8)));
   $("#fPerfil").addEventListener("submit",ev=>{ ev.preventDefault(); intentar(()=>{ exigir("medico", me.id);
@@ -1550,24 +1555,22 @@ function enlazarPerfil(){
 }
 function verCertificado(x, id){
   const c=(x?.certificados||[]).find(o=>o.id===id); if(!c) return;
-  if(c.tipo==="pdf"){
-    fetch(c.data).then(r=>r.blob()).then(b=>{ const u=URL.createObjectURL(b); const w=window.open(u,"_blank"); if(w) w.opener=null; else descargar(`${c.nombre}.pdf`, b); setTimeout(()=>URL.revokeObjectURL(u),60000); });
-    return;
-  }
-  capa(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="crT" style="width:min(900px,100%)"><div class="modal-h"><div><h2 id="crT">${esc(c.nombre)}</h2><div class="note">${esc([c.institucion,c.anio].filter(Boolean).join(" · "))}</div></div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div><div class="modal-b"><img src="${esc(c.data)}" alt="${esc(c.nombre)}" style="width:100%;border-radius:10px;border:1px solid var(--line)"></div></div>`);
+  const sub = [c.institucion,c.anio].filter(Boolean).join(" · ");
+  if(c.tipo==="pdf") return verPdf(c.nombre, sub, c.data, `${c.nombre}.pdf`);
+  capa(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="crT" style="width:min(900px,100%)"><div class="modal-h"><div><h2 id="crT">${esc(c.nombre)}</h2><div class="note">${esc(sub)}</div></div><div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn btn-primary" id="crDesc">${ICON.png}Descargar</button><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div></div><div class="modal-b"><div class="previa-img"><img src="${esc(c.data)}" alt="${esc(c.nombre)}"></div></div></div>`);
+  $("#crDesc").addEventListener("click",async()=>descargar(`${c.nombre}.${(c.data.match(/^data:image\/(\w+)/)||[,"jpg"])[1].replace("jpeg","jpg")}`, await (await fetch(c.data)).blob()));
 }
 async function descargarFicha(x, formato){
   if(!x) return;
   if(formato==="png"){
-    const el=$("#fichaPerfil"); if(!el) return; el.classList.add("exportando");
-    try{ const cv = await html2canvas(el,{scale:2,backgroundColor:temaActual()==="dark"?"#0A0A0A":"#ffffff",logging:false}); cv.toBlob(b=>descargar(`Perfil ${x.nombre}.png`, b), "image/png"); }
-    catch(e){ toast("No se pudo generar la imagen."); } finally{ el.classList.remove("exportando"); }
+    try{ descargar(`Perfil ${x.nombre}.png`, await fichaImagen(x)); bitacora("Ficha de perfil descargada", x.nombre); }
+    catch(e){ console.error(e); toast("No se pudo generar la imagen."); }
     return;
   }
   try{ pdfPerfil(x); bitacora("Ficha de perfil descargada", x.nombre); }catch(e){ console.error(e); toast("No se pudo generar el PDF."); }
 }
 /* Ficha profesional en PDF, dibujada con texto real (se puede seleccionar y se ve nítida al imprimir) */
-function pdfPerfil(x){
+function pdfPerfil(x, soloDatos=false){
   const { jsPDF } = window.jspdf; const pdf = new jsPDF({unit:"mm", format:"letter"});
   const W=215.9, H=279.4, M=18, negro=[12,12,12], gris=[100,100,100], suave=[240,240,240], acento=[11,122,99];
   const pl = planDe(x), certs = x.certificados||[];
@@ -1613,7 +1616,46 @@ function pdfPerfil(x){
   // pie
   pdf.setFillColor(...negro); pdf.rect(0,H-14,W,14,"F"); pdf.setTextColor(255,255,255); pdf.setFont("helvetica","normal"); pdf.setFontSize(8);
   pdf.text(`Agenda tu cita con Assistant · Tel. ${EMPRESA.telefono} · ${EMPRESA.correo}`, M, H-6); pdf.text(`Ficha generada el ${fechaLarga(hoy())}`, W-M, H-6, {align:"right"});
+  if(soloDatos) return pdf.output("arraybuffer");
   descargar(`Perfil ${x.nombre}.pdf`, pdf.output("blob"));
+}
+/* Ficha en imagen: se dibuja la misma ficha del PDF con pdf.js (html2canvas no entiende color-mix y fallaba) */
+async function fichaImagen(x){
+  const lib = await cargarPdfjs();
+  const doc = await lib.getDocument({data:new Uint8Array(pdfPerfil(x,true)), isEvalSupported:false}).promise;
+  const pag = await doc.getPage(1), vp = pag.getViewport({scale:3});
+  const cv = document.createElement("canvas"); cv.width=vp.width; cv.height=vp.height;
+  await pag.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise; doc.destroy();
+  return new Promise(ok=>cv.toBlob(ok,"image/png"));
+}
+/* Visor de PDF dentro de la app: todas las páginas, con botón de descarga */
+async function verPdf(titulo, sub, data, nombreArchivo){
+  capa(`<div class="modal visor-pdf" role="dialog" aria-modal="true" aria-labelledby="vpT"><div class="modal-h"><div><h2 id="vpT">${esc(titulo)}</h2>${sub?`<div class="note">${esc(sub)}</div>`:""}</div>
+    <div style="display:flex;gap:8px;align-items:center"><button type="button" class="btn btn-primary" id="vpDesc">${ICON.pdf}Descargar</button><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div></div>
+    <div class="modal-b"><div class="vp-nav"><button type="button" class="btn" id="vpAnt" aria-label="Página anterior">‹</button><span class="num" id="vpPag">Cargando…</span><button type="button" class="btn" id="vpSig" aria-label="Página siguiente">›</button></div><div class="vp-hoja" id="vpHoja"></div></div></div>`);
+  const blob = await (await fetch(data)).blob();
+  $("#vpDesc").addEventListener("click",()=>descargar(nombreArchivo, blob));
+  try{
+    const lib = await cargarPdfjs();
+    const doc = await lib.getDocument({data:new Uint8Array(await blob.arrayBuffer()), isEvalSupported:false}).promise;
+    let n = 1;
+    const pintar = async () => { const hoja=$("#vpHoja"); if(!hoja) return doc.destroy();
+      const pag = await doc.getPage(n), vp0 = pag.getViewport({scale:1});
+      const esc2 = Math.min(hoja.clientWidth/vp0.width, (innerHeight*.68)/vp0.height) * (devicePixelRatio||1), vp = pag.getViewport({scale:esc2});
+      const cv = document.createElement("canvas"); cv.width=vp.width; cv.height=vp.height; cv.style.width=(vp.width/(devicePixelRatio||1))+"px";
+      await pag.render({canvasContext:cv.getContext("2d"), viewport:vp}).promise;
+      hoja.replaceChildren(cv); $("#vpPag").textContent=`Página ${n} de ${doc.numPages}`; $("#vpAnt").disabled=n<=1; $("#vpSig").disabled=n>=doc.numPages; };
+    $("#vpAnt").addEventListener("click",()=>{ if(n>1){ n--; pintar(); } });
+    $("#vpSig").addEventListener("click",()=>{ if(n<doc.numPages){ n++; pintar(); } });
+    await pintar();
+  }catch(e){ console.warn(e); $("#vpHoja").innerHTML=`<div class="empty"><b>No se pudo mostrar la vista previa</b>Puedes descargar el archivo con el botón de arriba.</div>`; }
+}
+/* Vista previa antes de guardar foto o banner */
+function previaImagen(titulo, data, redonda, alGuardar){
+  capa(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="piT" style="width:min(720px,100%)"><div class="modal-h"><h2 id="piT">${esc(titulo)}</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+    <div class="modal-b"><div class="previa-img ${redonda?"redonda":""}"><img src="${esc(data)}" alt="Vista previa"></div><p class="note" style="margin:10px 0 0">Así se verá en tu perfil. Si no te gusta, cancela y elige otra imagen.</p></div>
+    <div class="modal-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn btn-primary" id="piOk">Guardar imagen</button></div></div>`);
+  $("#piOk").addEventListener("click",()=>{ cerrarCapa(); alGuardar(); });
 }
 
 /* ================= disponibilidad del médico =================
