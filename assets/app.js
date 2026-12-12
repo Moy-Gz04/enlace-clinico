@@ -951,7 +951,6 @@ function vistaReportes(me){
         <div class="rep-kpi"><span>No asistieron</span><b class="num">${r.faltas}</b></div>
         <div class="rep-kpi"><span>Canceladas</span><b class="num">${r.canceladas}</b></div>
       </div>
-      <small class="note">Citas hasta hoy. Las canceladas no cuentan en la tasa. Toca la hoja para verla en grande.</small>
       <button type="button" class="btn btn-primary rep-desc" data-rep-pdf>${ICON.pdf}Descargar PDF</button>
     </section>
     <section class="panel rep-previa">
@@ -1166,7 +1165,8 @@ function agendaDiaria(me, mias){
   const bloques = l.map(c=>{ const m=minutos(c.hora), dur=durCita(c,me), finC=m+dur;
     const hFin = `${String(Math.floor(finC/60)).padStart(2,"0")}:${String(finC%60).padStart(2,"0")}`;
     const est = c.estado==="atendida" ? "hecha" : c.enConsulta ? "ahora" : f===t && finC<mAhora ? "pasada" : "conf";
-    return `<button type="button" class="ag-cita ${est} ${dur/60*AG_PX<34?"compacta":""}" data-ticket="${esc(c.id)}" style="top:${(m-ini*60)/60*AG_PX+2}px;height:${Math.max(dur/60*AG_PX-4,30)}px">
+    const alto = dur/60*AG_PX;
+    return `<button type="button" class="ag-cita ${est} ${alto<34?"compacta":""} ${alto<24?"mini":""}" data-ticket="${esc(c.id)}" style="top:${(m-ini*60)/60*AG_PX+2}px;height:${Math.max(alto-(alto<34?2:4),14)}px">
       ${svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>')}<span class="ag-txt"><b>${esc(c.paciente?.nombre)}${c.paciente?.edad?` <em>${esc(c.paciente.edad)} años</em>`:""}</b>
         <small>${[c.paciente?.motivo||"Consulta", c.paciente?.telefono?"Tel. "+c.paciente.telefono:"", c.notas?"Nota: "+c.notas:""].filter(Boolean).map(esc).join(" · ")}</small></span>
       <span class="ag-hora"><span class="num">${esc(h12(c.hora))} – ${esc(h12(hFin))}</span><span class="mono">${esc(c.folio||"")}</span></span></button>`; }).join("");
@@ -1329,13 +1329,22 @@ function cancelarConMotivo(c){
     if(await Store.guardar()){ cerrarCapa(); render(); toast("Cita cancelada; tu recepción fue avisada"); }
   });
 }
-function historialConsultas(me){
-  const l = d().citas.filter(c=>c.doctorId===me.id && c.consulta).sort((a,b)=>(b.consulta.fecha||"").localeCompare(a.consulta.fecha||"")).slice(0,30);
-  const canc = d().citas.filter(c=>c.doctorId===me.id && c.estado==="cancelada").sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora)).slice(0,20);
-  return [`<section class="panel"><div class="panel-h"><h2>Historial de consultas</h2><small class="note">Las ${Math.min(6,l.length)} más recientes</small></div>
-    ${l.length ? `<div class="banners">${l.slice(0,6).map(c=>`<button type="button" class="banner-cita hecha" data-ver-consulta="${esc(c.id)}"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b>${c.recetaPendiente?'<span class="chip warn">Receta por enviar</span>':'<span class="chip ok">Receta enviada</span>'}</span><small>${esc((c.consulta.resumen||"Sin resumen").slice(0,90))}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></button>`).join("")}</div>` : `<div class="empty"><b>Aún no hay consultas</b>Escanea el ticket del paciente y elige "Pasar a consulta".</div>`}</section>`,
-  `<section class="panel"><div class="panel-h"><h2>Citas canceladas</h2><small class="note">Las ${Math.min(6,canc.length)} más recientes</small></div>${canc.length?`<div class="banners">${canc.slice(0,6).map(c=>`<div class="banner-cita cancel"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b><span class="chip bad">Cancelada</span></span><small>${esc(c.motivoCancelacion||"Sin motivo")}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></div>`).join("")}</div>`:`<div class="empty"><b>Sin citas canceladas</b>Aquí verás las citas que se cancelen y su motivo.</div>`}</section>`];
+/* Historial y canceladas en páginas de 6: se llega a todas sin barra deslizante */
+let pagHist = [0, 0];
+const POR_HIST = 6;
+function paginaHist(i, total){
+  const pags = Math.max(1, Math.ceil(total/POR_HIST)); pagHist[i] = Math.min(Math.max(0, pagHist[i]), pags-1);
+  return { ini: pagHist[i]*POR_HIST, pags, nav: pags>1 ? `<div class="ag-nav hist-nav"><button type="button" class="btn" data-hist-pag="${i}:-1" aria-label="Más recientes" ${pagHist[i]===0?"disabled":""}>‹</button><span class="num note">${pagHist[i]+1} de ${pags}</span><button type="button" class="btn" data-hist-pag="${i}:1" aria-label="Anteriores" ${pagHist[i]>=pags-1?"disabled":""}>›</button></div>` : "" };
 }
+function historialConsultas(me){
+  const l = d().citas.filter(c=>c.doctorId===me.id && c.consulta).sort((a,b)=>(b.consulta.fecha||"").localeCompare(a.consulta.fecha||""));
+  const canc = d().citas.filter(c=>c.doctorId===me.id && c.estado==="cancelada").sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora));
+  const p0 = paginaHist(0, l.length), p1 = paginaHist(1, canc.length);
+  return [`<section class="panel"><div class="panel-h"><h2>Historial de consultas</h2>${p0.nav}</div>
+    ${l.length ? `<div class="banners">${l.slice(p0.ini, p0.ini+POR_HIST).map(c=>`<button type="button" class="banner-cita hecha" data-ver-consulta="${esc(c.id)}"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b>${c.recetaPendiente?'<span class="chip warn">Receta por enviar</span>':'<span class="chip ok">Receta enviada</span>'}</span><small>${esc((c.consulta.resumen||"Sin resumen").slice(0,90))}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></button>`).join("")}</div>` : `<div class="empty"><b>Aún no hay consultas</b>Escanea el ticket del paciente y elige "Pasar a consulta".</div>`}</section>`,
+  `<section class="panel"><div class="panel-h"><h2>Citas canceladas</h2>${p1.nav}</div>${canc.length?`<div class="banners">${canc.slice(p1.ini, p1.ini+POR_HIST).map(c=>`<div class="banner-cita cancel"><span class="bc-top"><b>${esc(c.paciente?.nombre)}</b><span class="chip bad">Cancelada</span></span><small>${esc(c.motivoCancelacion||"Sin motivo")}</small><span class="bc-pie num">${esc(fechaCorta(c.fecha))} · ${esc(h12(c.hora))}</span></div>`).join("")}</div>`:`<div class="empty"><b>Sin citas canceladas</b>Aquí verás las citas que se cancelen y su motivo.</div>`}</section>`];
+}
+document.addEventListener("click", e=>{ const b=e.target.closest("[data-hist-pag]"); if(!b) return; const [i,dlt]=b.dataset.histPag.split(":").map(Number); pagHist[i]+=dlt; render(); });
 
 /* ================= datos bancarios ================= */
 const cfgGeneral = () => (d().config||[]).find(o=>o.id==="general") || { id:"general", banco:{} };
@@ -1818,7 +1827,7 @@ async function verPdf(titulo, sub, data, nombreArchivo){
 /* Vista previa antes de guardar foto o banner */
 function previaImagen(titulo, data, redonda, alGuardar){
   capa(`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="piT" style="width:min(720px,100%)"><div class="modal-h"><h2 id="piT">${esc(titulo)}</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
-    <div class="modal-b"><div class="previa-img ${redonda?"redonda":""}"><img src="${esc(data)}" alt="Vista previa"></div><p class="note" style="margin:10px 0 0">Así se verá en tu perfil. Si no te gusta, cancela y elige otra imagen.</p></div>
+    <div class="modal-b"><div class="previa-img ${redonda?"redonda":""}"><img src="${esc(data)}" alt="Vista previa"></div></div>
     <div class="modal-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn btn-primary" id="piOk">Guardar imagen</button></div></div>`);
   $("#piOk").addEventListener("click",()=>{ cerrarCapa(); alGuardar(); });
 }

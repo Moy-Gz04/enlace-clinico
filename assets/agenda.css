@@ -75,3 +75,13 @@ button.banner-cita:hover{border-color:var(--c);transform:translateY(-2px)}
   .ag-linea span{left:-62px;width:54px;font-size:11px}
   .ag-hora{display:none}
 }
+
+/* citas cortas (15–20 min): una sola línea, sin tapar la siguiente */
+.ag-cita.compacta{padding-block:0;gap:8px;border-radius:7px}
+.ag-cita.compacta svg{width:15px;height:15px}
+.ag-cita.compacta .ag-txt b{font-size:13px}
+.ag-cita.mini{border-left-width:3px}
+.ag-cita.mini svg,.ag-cita.mini .ag-hora{display:none}
+.ag-cita.mini .ag-txt b{font-size:12px;line-height:1}
+.hist-nav{align-items:center}
+.hist-nav .note{min-width:54px;text-align:center}

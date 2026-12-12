@@ -139,6 +139,10 @@ function temas(c) {
     const pl = c.plan || {}, lim = pl.limites || {};
     add({ t: 'Mi suscripción pausada', si: () => c.pausada, d: 'No se pueden agendar citas nuevas. Paga tu mensualidad con los datos de Mi plan y avisa a Assistant para reactivarla.', v: 'planes', sel: '.banco|#view h1' });
     add({ t: 'Mis citas de hoy', d: `Hoy tienes ${n(c.hoy, 'cita', 'citas')}. Toca una para ver el ticket y atender al paciente.`, v: 'agenda', sel: '[data-ticket]|#view h1' });
+    add({ t: 'Ver otro día', d: 'En Mis citas usa las flechas ‹ › junto al día para ver tu agenda de otros días; "Hoy" te regresa.', v: 'agenda', sel: '[data-ag-dia="1"]' });
+    add({ t: 'Consultas anteriores', d: 'En Mis citas abre la pestaña "Historial de consultas". Toca una consulta para ver su resumen y receta; con ‹ › ves las anteriores.', v: 'agenda', sel: '[data-car="1"]', hacer: async () => { await ir('agenda'); clic('[data-car="1"]'); } });
+    add({ t: 'Reportes de asistencia', si: () => !!lim.reportes, d: 'Tu tasa de asistencia del mes, quién asistió y quién no, y el PDF con los pacientes atendidos.', v: 'reportes', sel: '[data-rep-pdf]', hacer: async () => { await ir('reportes'); clic('[data-rep-pdf]'); } });
+    add({ t: 'Reportes de asistencia', si: () => !lim.reportes, d: 'Los reportes de asistencia vienen desde el plan Profesional. Puedes pedir el cambio desde Mi plan.', v: 'planes', sel: '[data-sol-plan="profesional"]|[data-sol-plan]' });
     add({ t: 'Atender una consulta', d: 'Abre la cita y toca "Iniciar consulta". Al terminar, escribe la receta: le llega a tu recepción para entregarla.', v: 'agenda', sel: '[data-ticket]', hacer: async () => { await ir('agenda'); clic('[data-ticket]'); } });
     add({ t: 'Pacientes y caja', si: () => c.admin, d: 'Con tu plan ves los expedientes de tus pacientes y lo que cobró tu secretaria (la caja es solo de consulta para ti).', v: 'pacientes', sel: '#pq' });
     add({ t: 'Tener secretaria propia', si: () => !c.admin, d: 'El plan Administración agrega una cuenta para tu secretaria, expediente de pacientes y caja. Pídelo desde Mi plan.', v: 'planes', sel: '[data-sol-plan="administracion"]|[data-sol-plan]' });
