@@ -2062,7 +2062,7 @@ function pedirPausa(id){
     <div class="modal-h"><div class="df-h"><h2 id="paT">Pausar suscripción</h2><small>${esc(x.nombre)}</small></div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
     <div class="modal-b">
       <ul class="pausa-efectos">
-        <li>${ICON.candado}<span>${esc(x.nombre)}${tieneAdmin(x)?" y su secretaria":""} no podrán entrar a Assistant.</span></li>
+        <li>${ICON.candado}<span>${esc(x.nombre)}${tieneAdmin(x)?" y su secretaria no podrán":" no podrá"} entrar a Assistant.</span></li>
         <li>${ICON.agendar}<span>No se podrán agendar citas nuevas.</span></li>
         <li>${ICON.citas}<span>${n?`Sus <b class="num">${n}</b> cita${n>1?"s":""} confirmada${n>1?"s":""} se respeta${n>1?"n":""}.`:"No tiene citas próximas."}</span></li>
       </ul>

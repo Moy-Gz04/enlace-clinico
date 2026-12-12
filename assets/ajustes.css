@@ -197,3 +197,27 @@ ul.cambios li b{text-align:right;overflow-wrap:anywhere}
   .df-botones{width:100%}
   .df-botones .btn{flex:1 1 auto}
 }
+
+/* compactar horario y evitar la barra de la capa en PC/tablet */
+.doc-form .pick{display:flex;flex-wrap:nowrap;gap:4px}
+.doc-form .pick button{flex:1 1 0;min-width:0;padding:7px 0;font-size:13px;text-align:center}
+.doc-form .df-box:nth-of-type(2) .df-sub{grid-template-columns:repeat(3,minmax(0,1fr))}
+.modal-doc .modal-h,.modal-pago-form .modal-h,.modal-pagos .modal-h,.modal-tk-pago .modal-h{padding-block:12px}
+@media (min-width:760px){ .overlay.fijo,.overlay:has(.modal-pagos,.modal-tk-pago){overflow:hidden} }
+
+/* correcciones tras revisar en línea */
+@media (min-width:1080px){ .doc-form{grid-template-columns:1.3fr 1fr 1fr} }
+.doc-form .df-box:nth-of-type(2) .df-sub{grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,.9fr)}
+.doc-form input[type="time"]{padding-right:6px;font-size:14px}
+.segmento button:focus:not(:focus-visible){outline:none}
+.segmento button[aria-checked="false"]{box-shadow:none!important;outline:none}
+.segmento button[aria-checked="true"]{background:var(--accent-soft);color:var(--accent)}
+@media (min-width:760px){ .modal-pausa .modal-b{overflow:visible} }
+
+/* campana sin círculo: solo el ícono; encendida, el brillo va en su contorno */
+.notification-control,.notification-control.activo{background:none!important;border:0!important;box-shadow:none!important;border-radius:10px!important;animation:none!important}
+.notification-control svg{width:24px;height:24px}
+.notification-control.activo svg{filter:drop-shadow(0 0 1.5px var(--led)) drop-shadow(0 0 5px var(--led)) drop-shadow(0 0 10px color-mix(in srgb,var(--led) 60%,transparent));animation:led-ico 2.8s ease-in-out infinite}
+@keyframes led-ico{0%,100%{filter:drop-shadow(0 0 1px var(--led)) drop-shadow(0 0 4px var(--led)) drop-shadow(0 0 8px color-mix(in srgb,var(--led) 45%,transparent))}50%{filter:drop-shadow(0 0 2px var(--led)) drop-shadow(0 0 7px var(--led)) drop-shadow(0 0 14px color-mix(in srgb,var(--led) 70%,transparent))}}
+.notification-control:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.notification-control.activo svg{animation:none}}
