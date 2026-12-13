@@ -69,6 +69,9 @@ async function abrirNavegador() {
   return navegador;
 }
 
+/* al apagar el servicio, cerrar Chromium para que el reinicio sea inmediato */
+for (const sig of ["SIGTERM", "SIGINT"]) process.once(sig, async () => { try { await navegador?.close(); } catch {} process.exit(0); });
+
 export async function ticketPng(c, x) {
   const { css } = recursos();
   const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><link rel="stylesheet" href="${FUENTES}"><style>${css}</style>
