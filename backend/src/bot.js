@@ -15,7 +15,8 @@ const DIAS_L = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes",
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const MESES_L = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const fechaBonita = f => { const d = fromYmd(f); return `${DIAS[d.getDay()]} ${d.getDate()} ${MESES[d.getMonth()]}`; };
-const fechaLarga = f => { const d = fromYmd(f), h = hoy(); const pre = f === h ? "Hoy, " : f === addDays(h, 1) ? "Mañana, " : ""; return `${pre}${DIAS_L[d.getDay()]} ${d.getDate()} de ${MESES_L[d.getMonth()]}`; };
+const fechaLarga = f => { const d = fromYmd(f), h = hoy(); const pre = f === h ? "hoy, " : f === addDays(h, 1) ? "mañana, " : ""; return `${pre}${DIAS_L[d.getDay()]} ${d.getDate()} de ${MESES_L[d.getMonth()]}`; };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const MENU = "¿Qué quieres hacer? Escribe el *número* o la *palabra*:\n\n1️⃣ *Agendar* una cita nueva\n2️⃣ *Mis citas* — ver las que tienes\n3️⃣ *Cancelar* una cita\n4️⃣ *Ticket* — recibir tu ticket con QR\n\nℹ️ Escribe *ayuda* cuando quieras.";
 const VOLVER = "\n\n↩️ Escribe *0* para volver al menú.";
 const AYUDA = "ℹ️ *Cómo usar este chat*\n\n• Responde con el *número* de la opción que quieras.\n• También entiendo estas palabras:\n   *agendar* · *mis citas* · *cancelar* · *ticket* · *menú*\n• Para cancelar rápido, escribe el *folio* de tu cita (ej. EC-2612-ABC12).\n• *0* te regresa al menú desde cualquier paso.\n\n";
@@ -52,8 +53,8 @@ async function misCitas(waId) {
 
 async function tarjeta(c, n = null) {
   const doc = await docGet("doctores", c.doctorId);
-  return `${n ? `*${n}.* ` : ""}📅 *${fechaLarga(c.fecha)}* · 🕐 *${hora12(c.hora)}*\n` +
-    `👨‍⚕️ ${doc?.nombre || "Médico"}${doc?.especialidad ? ` (${doc.especialidad})` : ""}\n` +
+  return `${n ? `*${n}.* ` : ""}📅 *${cap(fechaLarga(c.fecha))}* · 🕐 *${hora12(c.hora)}*\n` +
+    `👨‍⚕️ ${doc?.nombre || "Médico"}${doc?.especialidad ? ` · ${doc.especialidad}` : ""}\n` +
     `👤 Paciente: ${c.paciente?.nombre || "—"}\n` +
     `📝 Motivo: ${c.paciente?.motivo || "Consulta"}\n` +
     (doc?.consultorio ? `📍 ${doc.consultorio}${doc.direccion ? `, ${doc.direccion}` : ""}\n` : "") +
@@ -105,7 +106,7 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
       const doc = await docGet("doctores", doctorId);
       const dias = doc ? await diasLibres(doc) : [];
       if (!dias.length) return ir("menu", {}, `${extra}😕 ${doc?.nombre || "El médico"} no tiene horarios libres en las próximas semanas.\n\n${MENU}`);
-      return ir("dia", { doctorId, dias: dias.map(d => d.fecha) }, `${extra}📅 *Agendar cita — paso 2 de 5*\n👨‍⚕️ ${doc.nombre}${doc.especialidad ? ` (${doc.especialidad})` : ""}\n\n¿Qué día te acomoda?\n\n` + dias.map((d, i) => `*${i + 1}.* ${fechaLarga(d.fecha)} — ${d.libres} horario${d.libres === 1 ? "" : "s"} libre${d.libres === 1 ? "" : "s"}`).join("\n") + "\n\nResponde con el número del día." + VOLVER);
+      return ir("dia", { doctorId, dias: dias.map(d => d.fecha) }, `${extra}📅 *Agendar cita — paso 2 de 5*\n👨‍⚕️ ${doc.nombre}${doc.especialidad ? ` · ${doc.especialidad}` : ""}\n\n¿Qué día te acomoda?\n\n` + dias.map((d, i) => `*${i + 1}.* ${cap(fechaLarga(d.fecha))} — ${d.libres} horario${d.libres === 1 ? "" : "s"} libre${d.libres === 1 ? "" : "s"}`).join("\n") + "\n\nResponde con el número del día." + VOLVER);
     };
     const ofrecerHoras = async (doctorId, fecha) => {
       const doc = await docGet("doctores", doctorId);
@@ -158,7 +159,7 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
     } else if (estado === "hora") {
       const horas = datos.horas || [];
       if (t === "dias" || t === "días" || t === "otro dia") await ofrecerDias(datos.doctorId);
-      else if (num >= 1 && num <= horas.length) await ir("nombre", { ...datos, hora: horas[num - 1] }, `✅ Apartando *${fechaLarga(datos.fecha)}, ${hora12(horas[num - 1])}*.\n\n👤 *Agendar cita — paso 4 de 5*\n¿Cuál es el *nombre completo del paciente*?\n(La persona que va a consulta)`);
+      else if (num >= 1 && num <= horas.length) await ir("nombre", { ...datos, hora: horas[num - 1] }, `✅ Elegiste *${fechaLarga(datos.fecha)}, ${hora12(horas[num - 1])}*.\n\n👤 *Agendar cita — paso 4 de 5*\n¿Cuál es el *nombre completo del paciente*?\n(La persona que va a consulta)`);
       else resp = `Responde con el número de la hora (del 1 al ${horas.length}), o *dias* para cambiar de día.` + VOLVER;
     } else if (estado === "nombre") {
       const nombre = original.replace(/\s+/g, " ").slice(0, 90);
@@ -172,7 +173,7 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
     } else if (estado === "motivo") {
       const motivo = t === "omitir" ? "" : original.slice(0, 90);
       const doc = await docGet("doctores", datos.doctorId);
-      await ir("confirmar", { ...datos, motivo }, `🔎 *Revisa que todo esté bien:*\n\n📅 ${fechaLarga(datos.fecha)} · 🕐 ${hora12(datos.hora)}\n👨‍⚕️ ${doc?.nombre || ""}${doc?.especialidad ? ` (${doc.especialidad})` : ""}\n👤 ${datos.nombre}${datos.edad ? `, ${datos.edad} años` : ""}\n📝 ${motivo || "Consulta"}\n📱 ${telMx(waId)}${doc?.consultorio ? `\n📍 ${doc.consultorio}` : ""}\n\n1️⃣ *Confirmar* la cita\n2️⃣ Elegir *otro horario*\n0️⃣ *No agendar* y volver al menú`);
+      await ir("confirmar", { ...datos, motivo }, `🔎 *Revisa que todo esté bien:*\n\n📅 ${cap(fechaLarga(datos.fecha))} · 🕐 ${hora12(datos.hora)}\n👨‍⚕️ ${doc?.nombre || ""}${doc?.especialidad ? ` · ${doc.especialidad}` : ""}\n👤 ${datos.nombre}${datos.edad ? `, ${datos.edad} años` : ""}\n📝 ${motivo || "Consulta"}\n📱 ${telMx(waId)}${doc?.consultorio ? `\n📍 ${doc.consultorio}` : ""}\n\n1️⃣ *Confirmar* la cita\n2️⃣ Elegir *otro horario*\n0️⃣ *No agendar* y volver al menú`);
     } else if (estado === "confirmar") {
       if (num === 2) await ofrecerDias(datos.doctorId);
       else if (num === 1 || ["si", "sí", "confirmar", "confirmo"].includes(t)) {
