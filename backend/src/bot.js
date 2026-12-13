@@ -6,6 +6,7 @@ import { q, docsDe, docGet, docPut } from "./db.js";
 import { REGLAS, Rechazo } from "./rules.js";
 import { hora12 } from "./avisos.js";
 import QRCode from "qrcode";
+import { ticketPng, qrTexto } from "./ticket.js";
 import { hoy, addDays, fromYmd, hhmm, conflicto, rangoDelDia, enAusencia, limpiar, igualSeguro, randHex } from "./util.js";
 
 const USUARIO_BOT = { rol: "admin", usuario: "whatsapp", id: "bot-whatsapp" };
@@ -45,14 +46,11 @@ async function misCitas(waId) {
     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
 }
 
-const b64url = t => Buffer.from(t, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-function qrTexto(c, doc) {
-  const datos = { f: c.folio, p: c.paciente?.nombre || "", m: doc?.nombre || "", e: doc?.especialidad || "", c: doc?.consultorio || "", d: c.fecha, h: c.hora, t: c.token };
-  return `EC1.${b64url(JSON.stringify(datos))}.${(c.firma || "").slice(0, 16)}`;
-}
 async function ticket(c, encabezado = "🎫 *Tu ticket de cita*") {
   const doc = await docGet("doctores", c.doctorId);
-  const png = await QRCode.toBuffer(qrTexto(c, doc), { errorCorrectionLevel: "M", margin: 3, width: 720, color: { dark: "#10242A", light: "#FFFFFF" } });
+  let png;
+  try { png = await ticketPng(c, doc); }   // el mismo ticket que descarga la app
+  catch (e) { console.error("ticket PNG:", e.message); png = await QRCode.toBuffer(qrTexto(c, doc), { errorCorrectionLevel: "M", margin: 3, width: 720, color: { dark: "#10242A", light: "#FFFFFF" } }); }
   const caption = `${encabezado}\n\n👨‍⚕️ ${doc?.nombre || ""}${doc?.especialidad ? ` · ${doc.especialidad}` : ""}\n📅 ${fechaBonita(c.fecha)}, ${hora12(c.hora)}\n👤 ${c.paciente?.nombre}\n🔖 Folio *${c.folio}*${doc?.consultorio ? `\n📍 ${doc.consultorio}${doc.direccion ? `, ${doc.direccion}` : ""}` : ""}\n\nMuestra este código QR en la recepción al llegar. Llega 10 minutos antes.`;
   return { base64: png.toString("base64"), mimetype: "image/png", fileName: `Ticket ${c.folio}.png`, caption };
 }
@@ -151,7 +149,7 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
       else if (num === 1) {
         const id = "cit-" + randHex(6);
         const cuerpo = { id, doctorId: datos.doctorId, fecha: datos.fecha, hora: datos.hora, estado: "confirmada", canal: "whatsapp", waId,
-          paciente: { nombre: datos.nombre, telefono: telMx(waId), edad: datos.edad || "", motivo: datos.motivo || "" }, notas: "Agendada por WhatsApp" };
+          paciente: { nombre: datos.nombre, telefono: telMx(waId), edad: datos.edad || "", motivo: datos.motivo || "" }, notas: "" };
         try {
           const cita = await enFila(`citas:${datos.doctorId}`, async () => {
             const c = await REGLAS.citas(USUARIO_BOT, null, cuerpo, id);
