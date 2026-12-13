@@ -1,4 +1,4 @@
-# Vigila la API en el VPS (api.nouve.mx): si deja de responder, el workflow falla y GitHub avisa por correo.
+# Vigila la API en el VPS (assistant.nouve.mx): si deja de responder, el workflow falla y GitHub avisa por correo.
 name: Vigilar API
 on:
   schedule:
@@ -9,4 +9,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 https://api.nouve.mx/api/salud
+      - run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 https://assistant.nouve.mx/api/salud

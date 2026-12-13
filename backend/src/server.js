@@ -23,7 +23,7 @@ import { randHex, validarPassword, passwordTemporal, firmaTexto, igualSeguro, li
 for (const k of ["DATABASE_URL", "JWT_SECRET", "TICKET_SECRET"]) {
   if (!process.env[k]) { console.error(`Falta la variable de entorno ${k}`); process.exit(1); }
 }
-const ORIGENES = (process.env.CORS_ORIGIN || "https://nouve.mx").split(",").map(s => s.trim());
+const ORIGENES = (process.env.CORS_ORIGIN || "https://assistant.nouve.mx").split(",").map(s => s.trim());
 const COLECCIONES = ["doctores", "citas", "planes", "solicitudes", "mensajes", "config", "pacientes", "cobros", "pagos"];
 const USUARIO_RE = /^[a-z0-9._-]{4,32}$/;
 

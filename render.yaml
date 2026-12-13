@@ -1,4 +1,4 @@
-# RESPALDO: la API ahora vive en el VPS de Hostinger (api.nouve.mx). Este blueprint de Render queda solo como respaldo.
+# RESPALDO: la API ahora vive en el VPS de Hostinger (assistant.nouve.mx). Este blueprint de Render queda solo como respaldo.
 services:
   - type: web
     name: enlace-clinico
