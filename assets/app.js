@@ -1133,7 +1133,7 @@ function resumenMedico(t, deHoy, prox, sig){
   if(at) partes.push(`<b class="num">${at}</b> atendida${at===1?"":"s"}`);
   partes.push(`<b class="num">${sem}</b> en los próximos 7 días`);
   partes.push(sig ? `Próxima <b class="num">${esc(h12(sig.hora))}</b>${sig.fecha!==t?` del ${esc(fechaLarga(sig.fecha))}`:""} con ${esc(sig.paciente?.nombre||"paciente")}` : "Sin pendientes");
-  return partes.join(`<span class="med-sep" aria-hidden="true"></span>`);
+  return partes.map((x,i)=>`<span class="med-parte">${i?'<span class="med-sep" aria-hidden="true"></span>':""}${x}</span>`).join("");
 }
 
 /* Avisos del plan: preventivo cuando quedan 10 citas o pocos días, y "mejora tu plan" cuando se termina */
@@ -1191,7 +1191,7 @@ let slideMedico = 0;
 function carruselMedico(me, mias, resumen=""){
   const canc = d().citas.filter(c=>c.doctorId===me.id && c.estado==="cancelada").length, hechas = d().citas.filter(c=>c.doctorId===me.id && c.consulta).length;
   const tabs = [["Agenda",""],["Historial de consultas",hechas],["Canceladas",canc]];
-  setTimeout(()=>{ altoCarrusel(); ajustarAgenda(); }, 0);
+  setTimeout(()=>{ ajustarResumen(); altoCarrusel(); ajustarAgenda(); }, 0);
   return `<div class="carrusel" data-slide="${slideMedico}">
     <div class="car-tabs" role="tablist" aria-label="Secciones de mis citas"><div class="car-seg" style="--i:${slideMedico}">${tabs.map(([t,n],i)=>`<button type="button" role="tab" class="car-tab" data-car="${i}" aria-selected="${slideMedico===i}">${i===1?'<span>Historial<span class="tab-larga"> de consultas</span></span>':t}${n!==""?` <span class="car-num num">${n}</span>`:""}</button>`).join("")}</div>${resumen?`<p class="med-resumen">${resumen}</p>`:""}<button type="button" class="btn car-sala" data-sala="${esc(me.id)}" aria-label="Sala de espera" title="Sala de espera">${ICON.sala}<span class="tab-larga">Sala de espera</span></button></div>
     <div class="car-ventana"><div class="car-pista" style="transform:translateX(calc(-${slideMedico*100}% - ${slideMedico*48}px))">
@@ -1199,12 +1199,24 @@ function carruselMedico(me, mias, resumen=""){
       ${historialConsultas(me).map((h,i)=>`<div class="car-slide" ${slideMedico!==i+1?"inert":""}>${h}</div>`).join("")}
     </div></div></div>`;
 }
+/* Resumen junto a las pestañas: muestra solo los datos que caben completos (quita del último al primero) */
+function ajustarResumen(){
+  const p = $(".car-tabs .med-resumen"); if(!p) return;
+  const partes = [...p.querySelectorAll(".med-parte")];
+  p.hidden = false; partes.forEach(x=>x.hidden=false);
+  for(let i=partes.length-1; i>=0 && p.scrollWidth>p.clientWidth+1; i--) partes[i].hidden = true;
+  p.hidden = partes.every(x=>x.hidden);
+}
 /* Mide lo que ocupa todo lo demás y vuelve a pintar una vez para que el día quepa sin desplazarse */
 function ajustarAgenda(){
   const g = $(".ag-grid"); if(!g || slideMedico!==0) return;
   if(agRemedida){ agRemedida = false; return; }
-  const r = g.getBoundingClientRect(), main = g.closest(".main")?.getBoundingClientRect();
-  const sobra = Math.round(r.top + scrollY + (main ? main.bottom - r.bottom : 40));   // arriba de la cuadrícula + lo que queda abajo
+  const r = g.getBoundingClientRect(), panel = g.closest(".agenda-dia")?.getBoundingClientRect(), main = g.closest(".main");
+  const padMain = main ? parseFloat(getComputedStyle(main).paddingBottom)||0 : 40;
+  const masc = $("#ec-mascot")?.getBoundingClientRect();
+  // abajo: el resto del panel + el margen de la página, y nunca detrás de MiniAssistant
+  const abajo = Math.max((panel ? panel.bottom - r.bottom : 18) + Math.min(padMain, 64), masc && masc.height ? innerHeight - masc.top + 10 : 0);
+  const sobra = Math.round(r.top + scrollY + abajo);
   if(Math.abs(sobra - agSobra) > 6){ agSobra = sobra; agRemedida = true; render(); }
 }
 let agResize; addEventListener("resize", ()=>{ clearTimeout(agResize); agResize = setTimeout(()=>{ if($(".ag-grid")) render(); }, 200); });

@@ -271,3 +271,25 @@ button.banner-cita:hover{border-color:var(--c);transform:translateY(-2px)}
 .agenda-dia::before{inset:70px 0 26px;border-radius:inherit}
 .app .main:has(.carrusel){padding-bottom:28px}
 @media (max-width:640px){ .app .main:has(.carrusel){padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))} }
+
+/* ── v4: barra de pestañas que no se rompe en ninguna pantalla ── */
+.car-tabs{container-type:inline-size;align-items:center;gap:10px}
+.car-seg{flex:none}
+.car-seg .car-tab,.car-sala{white-space:nowrap}
+.car-tabs .med-resumen{flex:1 1 0;margin:0;justify-content:flex-start;display:flex}
+.car-tabs .med-resumen .med-parte:first-child{margin-left:auto}
+.car-tabs .med-resumen[hidden]{display:none}
+.med-parte{display:inline-flex;align-items:center;white-space:nowrap}
+.med-parte[hidden]{display:none}
+.med-parte b{margin:0 4px}
+.med-parte b:first-child,.med-sep+b{margin-left:0}
+.car-tabs .car-sala{margin-left:auto;flex:none}
+@media (max-width:1100px){ .car-tabs .med-resumen{display:flex} .car-tabs .med-resumen[hidden]{display:none} }
+@media (max-width:640px){ .car-tabs .med-resumen{display:none} }
+@container (max-width:700px){
+  .car-tabs .tab-larga{display:none}
+  .car-tabs .car-sala{padding:0;width:40px;min-width:40px;height:36px;justify-content:center}
+}
+@container (max-width:380px){
+  .car-seg .car-tab{padding:6px 8px;font-size:12.5px}
+}
