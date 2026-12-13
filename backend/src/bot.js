@@ -131,11 +131,11 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
       cancelar: "cancelar", "cancelar cita": "cancelar", ticket: "ticket", "mi ticket": "ticket", "recibir ticket": "ticket" };
     const folio = original.toUpperCase().match(/\bEC-\d{4}-[A-Z0-9]{5}\b/);
     const enCaptura = ["nombre", "motivo"].includes(estado);   // aquí el texto libre es la respuesta, no un comando
-    const cmd = CMD[t] && !(enCaptura && !["0", "menu", "hola", "inicio"].includes(t)) ? CMD[t] : null;
+    const cmd = CMD[t] && !(enCaptura && !["0", "menu", "hola", "inicio", "ayuda", "?"].includes(t)) ? CMD[t] : null;
 
     if (estado === "nuevo" && !cmd) await ir("menu", {}, `¡Hola! 👋 Soy el asistente de citas de *Assistant*.\nTe ayudo a agendar, consultar o cancelar tus citas.\n\n${MENU}`);
     else if (cmd === "menu") await ir("menu", {}, `${estado === "nuevo" ? "¡Hola! 👋 Soy el asistente de citas de *Assistant*.\nTe ayudo a agendar, consultar o cancelar tus citas.\n\n" : "🏠 *Menú principal*\n\n"}${MENU}`);
-    else if (cmd === "ayuda") await ir("menu", {}, AYUDA + MENU);
+    else if (cmd === "ayuda") resp = AYUDA + (["menu", "nuevo"].includes(estado) ? MENU : "↪️ *Seguimos donde ibas:* responde a la última pregunta 🙂");   // no se pierde el avance
     else if (cmd === "agendar" || (estado === "menu" && num === 1)) await ofrecerMedicos();
     else if (cmd === "ver" || (estado === "menu" && num === 2)) await listarCitas("ver");
     else if (cmd === "cancelar" || (estado === "menu" && num === 3)) await listarCitas("cancelar");
