@@ -5,13 +5,14 @@
 import { q, docsDe, docGet, docPut } from "./db.js";
 import { REGLAS, Rechazo } from "./rules.js";
 import { hora12 } from "./avisos.js";
+import QRCode from "qrcode";
 import { hoy, addDays, fromYmd, hhmm, conflicto, rangoDelDia, enAusencia, limpiar, igualSeguro, randHex } from "./util.js";
 
 const USUARIO_BOT = { rol: "admin", usuario: "whatsapp", id: "bot-whatsapp" };
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const fechaBonita = f => { const d = fromYmd(f); return `${DIAS[d.getDay()]} ${d.getDate()} ${MESES[d.getMonth()]}`; };
-const MENU = "Responde con un número:\n1️⃣ Agendar una cita\n2️⃣ Ver mis citas\n3️⃣ Cancelar una cita";
+const MENU = "Responde con un número:\n1️⃣ Agendar una cita\n2️⃣ Ver mis citas\n3️⃣ Cancelar una cita\n4️⃣ Recibir mi ticket";
 const VOLVER = "\n\n(0 para volver al menú)";
 const MAX_HORAS = 15, DIAS_BUSQUEDA = 21;
 
@@ -44,6 +45,18 @@ async function misCitas(waId) {
     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
 }
 
+const b64url = t => Buffer.from(t, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function qrTexto(c, doc) {
+  const datos = { f: c.folio, p: c.paciente?.nombre || "", m: doc?.nombre || "", e: doc?.especialidad || "", c: doc?.consultorio || "", d: c.fecha, h: c.hora, t: c.token };
+  return `EC1.${b64url(JSON.stringify(datos))}.${(c.firma || "").slice(0, 16)}`;
+}
+async function ticket(c, encabezado = "🎫 *Tu ticket de cita*") {
+  const doc = await docGet("doctores", c.doctorId);
+  const png = await QRCode.toBuffer(qrTexto(c, doc), { errorCorrectionLevel: "M", margin: 3, width: 720, color: { dark: "#10242A", light: "#FFFFFF" } });
+  const caption = `${encabezado}\n\n👨‍⚕️ ${doc?.nombre || ""}${doc?.especialidad ? ` · ${doc.especialidad}` : ""}\n📅 ${fechaBonita(c.fecha)}, ${hora12(c.hora)}\n👤 ${c.paciente?.nombre}\n🔖 Folio *${c.folio}*${doc?.consultorio ? `\n📍 ${doc.consultorio}${doc.direccion ? `, ${doc.direccion}` : ""}` : ""}\n\nMuestra este código QR en la recepción al llegar. Llega 10 minutos antes.`;
+  return { base64: png.toString("base64"), mimetype: "image/png", fileName: `Ticket ${c.folio}.png`, caption };
+}
+
 async function leerConv(waId) {
   const r = await q(`SELECT estado, datos FROM bot_conv WHERE wa_id=$1 AND actualizado > now() - interval '2 hours'`, [waId]);
   return r.rows[0] || { estado: "nuevo", datos: {} };
@@ -67,7 +80,7 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
     const t = original.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
     const num = /^\d{1,2}$/.test(t) ? Number(t) : null;
     let { estado, datos } = await leerConv(waId);
-    let resp = "";
+    let resp = "", imagen = null;
     const ir = async (e, d, texto) => { estado = e; datos = d; resp = texto; };
 
     const ofrecerMedicos = async () => {
@@ -100,7 +113,17 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
         const cs = await misCitas(waId);
         if (!cs.length) resp = `No tienes citas para cancelar.\n\n${MENU}`;
         else await ir("cancelar", { citas: cs.map(c => c.id) }, "¿Cuál quieres cancelar?\n\n" + cs.map((c, i) => `${i + 1}. ${fechaBonita(c.fecha)}, ${hora12(c.hora)} · folio ${c.folio}`).join("\n") + VOLVER);
+      } else if (num === 4) {
+        const cs = await misCitas(waId);
+        if (!cs.length) resp = `No tienes citas próximas.\n\n${MENU}`;
+        else if (cs.length === 1) { imagen = await ticket(cs[0]); resp = imagen.caption; }
+        else await ir("ticket", { citas: cs.map(c => c.id) }, "¿De qué cita quieres tu ticket?\n\n" + cs.map((c, i) => `${i + 1}. ${fechaBonita(c.fecha)}, ${hora12(c.hora)} · folio ${c.folio}`).join("\n") + VOLVER);
       } else resp = `No entendí tu respuesta. 🙂\n\n${MENU}`;
+    } else if (estado === "ticket") {
+      const ids = datos.citas || [];
+      const c = num >= 1 && num <= ids.length ? await docGet("citas", ids[num - 1]) : null;
+      if (c && c.waId === waId && c.estado === "confirmada") { imagen = await ticket(c); await ir("menu", {}, imagen.caption); }
+      else resp = "Responde con el número de la cita." + VOLVER;
     } else if (estado === "medico") {
       const ids = datos.medicos || [];
       if (num >= 1 && num <= ids.length) await ofrecerDias(ids[num - 1]); else resp = "Responde con el número del médico." + VOLVER;
@@ -135,6 +158,7 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
             c.creadoPor = "whatsapp";
             await docPut("citas", id, c); return c;
           });
+          imagen = await ticket(cita, "✅ *¡Cita confirmada!* Este es tu ticket:");
           const doc = await docGet("doctores", cita.doctorId);
           await ir("menu", {}, `✅ *¡Cita confirmada!*\n\n👨‍⚕️ ${doc?.nombre || ""}\n📅 ${fechaBonita(cita.fecha)}, ${hora12(cita.hora)}\n👤 ${cita.paciente.nombre}\n🔖 Folio *${cita.folio}*${doc?.consultorio ? `\n📍 ${doc.consultorio}${doc.direccion ? `, ${doc.direccion}` : ""}` : ""}\n\nLlega 10 minutos antes. Escribe *menú* si necesitas algo más.`);
           enviarPush({ doctorId: cita.doctorId }, { titulo: "Nueva cita por WhatsApp", texto: `${cita.paciente.nombre} · ${cita.fecha.split("-").reverse().join("/")} ${hora12(cita.hora)}`, vista: "agenda", etiqueta: "cita-" + id }).catch(() => {});
@@ -166,6 +190,7 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
     } else await ir("menu", {}, MENU);
 
     await guardarConv(waId, estado, datos);
-    res.json({ respuesta: resp });
+    // con imagen, el texto viaja como pie de foto (WhatsApp lo muestra junto al QR)
+    res.json({ respuesta: resp, imagen });
   }));
 }
