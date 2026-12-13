@@ -18,6 +18,7 @@ import { REGLAS, puedeBorrar, Rechazo, tieneRecepcionPropia } from "./rules.js";
 import { PLAN_ADMINISTRACION } from "./seed.js";
 import { sembrar } from "./seed.js";
 import { iniciarPush, iniciarAvisos, clavePublica, enviarPush, bloqueoPorPago, hora12 } from "./avisos.js";
+import { registrarBot } from "./bot.js";
 import { randHex, validarPassword, passwordTemporal, firmaTexto, igualSeguro, limpiar, limpiarTexto, firmar, aleatorio, hoy } from "./util.js";
 
 for (const k of ["DATABASE_URL", "JWT_SECRET", "TICKET_SECRET"]) {
@@ -342,6 +343,9 @@ app.get("/api/sala/:clave", limiteSala, envolver(async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.json({ medico: { nombre: doc.nombre, especialidad: doc.especialidad, consultorio: doc.consultorio, foto: doc.foto || null }, fecha: hoy(), turnos });
 }));
+
+/* ---------------- bot de WhatsApp (n8n + Evolution API) ---------------- */
+await registrarBot(app, { envolver, enFila, enviarPush, destinoRecepcion });
 
 /* ---------------- datos de prueba ---------------- */
 
