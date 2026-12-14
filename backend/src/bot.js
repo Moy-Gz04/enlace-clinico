@@ -1,13 +1,17 @@
 /* Bot de WhatsApp: agenda citas en Assistant con las mismas reglas que la recepción.
    n8n recibe el mensaje (Evolution API / Meta) y llama a POST /api/bot/mensaje con X-Bot-Token.
    La conversación vive aquí (tabla bot_conv); la cita se guarda con REGLAS.citas, así que valida
-   horario del médico, choques, ausencias, bloqueos, límites del plan y pausa por falta de pago. */
+   horario del médico, choques, ausencias, bloqueos, límites del plan y pausa por falta de pago.
+   El paciente escribe con sus palabras ("quiero cita con la pediatra el martes en la tarde"):
+   bot-entender.js saca médico, día, hora, sí/no…; si no entiende y hay ANTHROPIC_API_KEY, Claude
+   interpreta la frase. Los números de las listas siguen funcionando. */
 import { q, docsDe, docGet, docPut } from "./db.js";
 import { REGLAS, Rechazo } from "./rules.js";
 import { hora12 } from "./avisos.js";
 import QRCode from "qrcode";
 import { ticketPng, qrTexto } from "./ticket.js";
-import { hoy, addDays, fromYmd, hhmm, conflicto, rangoDelDia, enAusencia, limpiar, igualSeguro, randHex } from "./util.js";
+import { hoy, addDays, fromYmd, hhmm, minutos, conflicto, rangoDelDia, enAusencia, limpiar, igualSeguro, randHex } from "./util.js";
+import { entender, fecha as sacarFecha, hora as sacarHora, nombre as sacarNombre, edad as sacarEdad, interpretarConClaude, hayClaude } from "./bot-entender.js";
 
 const USUARIO_BOT = { rol: "admin", usuario: "whatsapp", id: "bot-whatsapp" };
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -17,10 +21,21 @@ const MESES_L = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
 const fechaBonita = f => { const d = fromYmd(f); return `${DIAS[d.getDay()]} ${d.getDate()} ${MESES[d.getMonth()]}`; };
 const fechaLarga = f => { const d = fromYmd(f), h = hoy(); const pre = f === h ? "hoy, " : f === addDays(h, 1) ? "mañana, " : ""; return `${pre}${DIAS_L[d.getDay()]} ${d.getDate()} de ${MESES_L[d.getMonth()]}`; };
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-const MENU = "¿Qué quieres hacer? Escribe el *número* o la *palabra*:\n\n1️⃣ *Agendar* una cita nueva\n2️⃣ *Mis citas* — ver las que tienes\n3️⃣ *Cancelar* una cita\n4️⃣ *Ticket* — recibir tu ticket con QR\n\nℹ️ Escribe *ayuda* cuando quieras.";
-const VOLVER = "\n\n↩️ Escribe *0* para volver al menú.";
-const AYUDA = "ℹ️ *Cómo usar este chat*\n\n• Responde con el *número* de la opción que quieras.\n• También entiendo estas palabras:\n   *agendar* · *mis citas* · *cancelar* · *ticket* · *menú*\n• Para cancelar rápido, escribe el *folio* de tu cita (ej. EC-2612-ABC12).\n• *0* te regresa al menú desde cualquier paso.\n\n";
-const MAX_HORAS = 15, DIAS_BUSQUEDA = 21;
+/* "el viernes 18 de diciembre" / "hoy, lunes 14…" — y con "de": "del viernes…" / "de hoy, lunes…" */
+const elDia = f => (f === hoy() || f === addDays(hoy(), 1) ? "" : "el ") + fechaLarga(f);
+const delDia = f => (f === hoy() || f === addDays(hoy(), 1) ? "de " : "del ") + fechaLarga(f);
+const punto = s => /[.!?]$/.test(s) ? s : s + ".";
+const primerNombre = s => cap(String(s || "").trim().split(" ")[0].toLowerCase());
+const MAX_HORAS = 12, DIAS_BUSQUEDA = 21;
+const FRANJAS = { manana: [0, 12 * 60], tarde: [12 * 60, 19 * 60], noche: [19 * 60, 24 * 60] };
+const FRANJA_TXT = { manana: "en la mañana", tarde: "en la tarde", noche: "en la noche" };
+
+const MENU = "Cuéntame con tus palabras qué necesitas, por ejemplo:\n" +
+  "• _Quiero una cita con la pediatra el martes en la tarde_\n• _¿Cuándo es mi cita?_\n• _Necesito cambiar mi cita_\n\n" +
+  "O responde con un número:\n1️⃣ Agendar · 2️⃣ Mis citas · 3️⃣ Cambiar · 4️⃣ Cancelar · 5️⃣ Ticket";
+const AYUDA = "Claro 🙂 Puedes escribirme como le escribirías a la recepción:\n\n" +
+  "• _Quiero cita con el dentista mañana a las 5_\n• _¿A qué hora es mi cita?_\n• _Cámbiame la cita al jueves_\n• _Ya no voy a poder ir_\n• _Mándame mi ticket_\n• _¿Cuánto cuesta la consulta?_ o _¿Dónde está el consultorio?_\n\n" +
+  "Si tienes el folio de tu cita (ej. EC-2612-ABC12), también me lo puedes mandar. Escribe *0* para empezar de nuevo.";
 
 /* Número de WhatsApp → 10 dígitos de México (5216671234567 / 526671234567 → 6671234567) */
 const telMx = t => { const d = String(t || "").replace(/\D/g, ""); return /^521?\d{10}$/.test(d) ? d.slice(-10) : d.slice(0, 20); };
@@ -37,8 +52,9 @@ function horasLibres(doc, fecha, citas) {
   for (let m = r.inicio; m + r.dur <= r.fin; m += r.dur) { const h = hhmm(m); if (!conflicto(doc, fecha, h, citas, null, r.dur)) libres.push(h); }
   return libres;
 }
-async function diasLibres(doc, max = 6) {
-  const citas = await docsDe("citas", "doctorId", doc.id), out = [];
+async function diasLibres(doc, max = 6, citas = null) {
+  citas = citas || await docsDe("citas", "doctorId", doc.id);
+  const out = [];
   for (let i = 0; i < DIAS_BUSQUEDA && out.length < max; i++) {
     const f = addDays(hoy(), i), libres = horasLibres(doc, f, citas);
     if (libres.length) out.push({ fecha: f, libres: libres.length });
@@ -50,23 +66,41 @@ async function misCitas(waId) {
   return (await docsDe("citas", "waId", waId)).filter(c => c.estado === "confirmada" && c.fecha >= t)
     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
 }
+/* El último paciente que agendó desde este número, para no volver a pedir sus datos */
+async function ultimoPaciente(waId) {
+  const cs = (await docsDe("citas", "waId", waId)).filter(c => c.paciente?.nombre)
+    .sort((a, b) => String(b.creado || b.fecha + b.hora).localeCompare(String(a.creado || a.fecha + a.hora)));
+  return cs[0] ? { nombre: cs[0].paciente.nombre, edad: cs[0].paciente.edad || "" } : null;
+}
+
+function horarioTexto(doc) {
+  const h = doc?.horario; if (!h) return "";
+  const grupos = new Map();
+  for (const d of [1, 2, 3, 4, 5, 6, 0]) {
+    if (!(h.dias || []).includes(d)) continue;
+    const r = h.horas?.[d] || { inicio: h.inicio, fin: h.fin };
+    const k = `${hora12(r.inicio)} a ${hora12(r.fin)}`;
+    grupos.set(k, [...(grupos.get(k) || []), DIAS_L[d]]);
+  }
+  return [...grupos].map(([k, ds]) => `${ds.length > 1 ? ds.slice(0, -1).join(", ") + " y " + ds.at(-1) : ds[0]}, de ${k}`).join("; ");
+}
+const lineaMedico = m => `${m.nombre}${m.especialidad ? ` (${m.especialidad})` : ""}`;
 
 async function tarjeta(c, n = null) {
   const doc = await docGet("doctores", c.doctorId);
-  return `${n ? `*${n}.* ` : ""}📅 *${cap(fechaLarga(c.fecha))}* · 🕐 *${hora12(c.hora)}*\n` +
-    `👨‍⚕️ ${doc?.nombre || "Médico"}${doc?.especialidad ? ` · ${doc.especialidad}` : ""}\n` +
-    `👤 Paciente: ${c.paciente?.nombre || "—"}\n` +
-    `📝 Motivo: ${c.paciente?.motivo || "Consulta"}\n` +
+  return `${n ? `*${n}.* ` : ""}📅 *${cap(fechaLarga(c.fecha))}* a las *${hora12(c.hora)}*\n` +
+    `👨‍⚕️ ${doc ? lineaMedico(doc) : "Médico"}\n` +
+    `👤 ${c.paciente?.nombre || "—"}${c.paciente?.motivo ? ` · ${c.paciente.motivo}` : ""}\n` +
     (doc?.consultorio ? `📍 ${doc.consultorio}${doc.direccion ? `, ${doc.direccion}` : ""}\n` : "") +
-    `🔖 Folio: ${c.folio}`;
+    `🔖 Folio ${c.folio}`;
 }
 
-async function ticket(c, encabezado = "🎫 *Tu ticket de cita*") {
+async function ticket(c, encabezado = "🎫 Aquí está tu ticket") {
   const doc = await docGet("doctores", c.doctorId);
   let png;
   try { png = await ticketPng(c, doc); }   // el mismo ticket que descarga la app
   catch (e) { console.error("ticket PNG:", e.message); png = await QRCode.toBuffer(qrTexto(c, doc), { errorCorrectionLevel: "M", margin: 3, width: 720, color: { dark: "#10242A", light: "#FFFFFF" } }); }
-  const caption = `${encabezado}\n\n👨‍⚕️ ${doc?.nombre || ""}${doc?.especialidad ? ` · ${doc.especialidad}` : ""}\n📅 ${fechaBonita(c.fecha)}, ${hora12(c.hora)}\n👤 ${c.paciente?.nombre}\n🔖 Folio *${c.folio}*${doc?.consultorio ? `\n📍 ${doc.consultorio}${doc.direccion ? `, ${doc.direccion}` : ""}` : ""}\n\nMuestra este código QR en la recepción al llegar. Llega 10 minutos antes.`;
+  const caption = `${encabezado}\n\n👨‍⚕️ ${doc ? lineaMedico(doc) : ""}\n📅 ${cap(fechaBonita(c.fecha))}, ${hora12(c.hora)}\n👤 ${c.paciente?.nombre}\n🔖 Folio *${c.folio}*${doc?.consultorio ? `\n📍 ${doc.consultorio}${doc.direccion ? `, ${doc.direccion}` : ""}` : ""}\n\nMuéstralo en la recepción al llegar; te recomendamos llegar 10 minutos antes 🙂`;
   return { base64: png.toString("base64"), mimetype: "image/png", fileName: `Ticket ${c.folio}.png`, caption };
 }
 
@@ -76,6 +110,8 @@ async function leerConv(waId) {
 }
 const guardarConv = (waId, estado, datos) => q(`INSERT INTO bot_conv (wa_id, estado, datos, actualizado) VALUES ($1,$2,$3,now())
   ON CONFLICT (wa_id) DO UPDATE SET estado=EXCLUDED.estado, datos=EXCLUDED.datos, actualizado=now()`, [waId, estado, datos]);
+
+const PASOS_AGENDA = ["medico", "dia", "hora", "quien", "nombre", "edad", "motivo", "confirmar"];
 
 export async function registrarBot(app, { envolver, enFila, enviarPush, destinoRecepcion }) {
   await q(`CREATE TABLE IF NOT EXISTS bot_conv (wa_id TEXT PRIMARY KEY, estado TEXT NOT NULL, datos JSONB NOT NULL DEFAULT '{}', actualizado TIMESTAMPTZ NOT NULL DEFAULT now())`);
@@ -89,138 +125,385 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
   app.post("/api/bot/mensaje", soloBot, envolver(async (req, res) => {
     const waId = String(req.body?.telefono || "").replace(/\D/g, "").slice(0, 20);
     const original = limpiar(req.body?.texto, 300);
+    const perfil = limpiar(req.body?.nombre || req.body?.pushName, 40);   // nombre de WhatsApp, si n8n lo manda
     if (!waId || !original) return res.json({ respuesta: null });
-    const t = original.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
-    const num = /^\d{1,2}$/.test(t) ? Number(t) : null;
     let { estado, datos } = await leerConv(waId);
     let resp = "", imagen = null;
-    const ir = async (e, d, texto) => { estado = e; datos = d; resp = texto; };
+    const ir = async (e, d, texto) => { estado = e; datos = { ...d, pregunta: texto.slice(-500) }; resp = texto; };
+    const meds = await medicosDisponibles();
 
-    const ofrecerMedicos = async () => {
-      const meds = await medicosDisponibles();
-      if (!meds.length) return ir("menu", {}, `😕 Por ahora no hay agenda disponible. Intenta más tarde.\n\n${MENU}`);
-      if (meds.length === 1) return ofrecerDias(meds[0].id);
-      return ir("medico", { medicos: meds.map(m => m.id) }, "🩺 *Agendar cita — paso 1 de 5*\n¿Con qué médico quieres tu cita?\n\n" + meds.map((m, i) => `*${i + 1}.* ${m.nombre}${m.especialidad ? `\n     ${m.especialidad}` : ""}${m.consultorio ? ` · ${m.consultorio}` : ""}`).join("\n") + "\n\nResponde con el número del médico." + VOLVER);
-    };
-    const ofrecerDias = async (doctorId, extra = "") => {
-      const doc = await docGet("doctores", doctorId);
-      const dias = doc ? await diasLibres(doc) : [];
-      if (!dias.length) return ir("menu", {}, `${extra}😕 ${doc?.nombre || "El médico"} no tiene horarios libres en las próximas semanas.\n\n${MENU}`);
-      return ir("dia", { doctorId, dias: dias.map(d => d.fecha) }, `${extra}📅 *Agendar cita — paso 2 de 5*\n👨‍⚕️ ${doc.nombre}${doc.especialidad ? ` · ${doc.especialidad}` : ""}\n\n¿Qué día te acomoda?\n\n` + dias.map((d, i) => `*${i + 1}.* ${cap(fechaLarga(d.fecha))} — ${d.libres} horario${d.libres === 1 ? "" : "s"} libre${d.libres === 1 ? "" : "s"}`).join("\n") + "\n\nResponde con el número del día." + VOLVER);
-    };
-    const ofrecerHoras = async (doctorId, fecha) => {
-      const doc = await docGet("doctores", doctorId);
-      const horas = horasLibres(doc, fecha, await docsDe("citas", "doctorId", doctorId)).slice(0, MAX_HORAS);
-      if (!horas.length) return ofrecerDias(doctorId, "😕 Ese día ya se llenó.\n\n");
-      return ir("hora", { doctorId, fecha, horas }, `🕐 *Agendar cita — paso 3 de 5*\nHorarios libres el *${fechaLarga(fecha)}*:\n\n` + horas.map((h, i) => `*${i + 1}.* ${hora12(h)}`).join("\n") + "\n\nResponde con el número de la hora.\n🔙 Escribe *dias* para elegir otro día." + VOLVER);
-    };
-    const listarCitas = async (accion) => {
-      const cs = await misCitas(waId);
-      if (!cs.length) return ir("menu", {}, `📭 No tienes citas próximas agendadas con este número.\n\n${MENU}`);
-      const tarjetas = (await Promise.all(cs.map((c, i) => tarjeta(c, cs.length > 1 || accion !== "ver" ? i + 1 : null)))).join("\n\n");
-      if (accion === "ver") return ir("menu", {}, `📋 *Tus próximas citas (${cs.length})*\n\n${tarjetas}\n\n${MENU}`);
-      if (accion === "cancelar") return ir("cancelar", { citas: cs.map(c => c.id) }, `❌ *Cancelar una cita*\nEstas son tus citas próximas:\n\n${tarjetas}\n\n¿Cuál ya no necesitas? Responde con su *número*.` + VOLVER);
-      if (cs.length === 1) { imagen = await ticket(cs[0]); return ir("menu", {}, imagen.caption); }
-      return ir("ticket", { citas: cs.map(c => c.id) }, `🎫 *Recibir ticket*\n\n${tarjetas}\n\n¿De qué cita quieres tu ticket? Responde con su *número*.` + VOLVER);
-    };
-    const pedirConfirmCancel = async (c) => ir("confirmarCancel", { citaId: c.id }, `⚠️ *¿Seguro que quieres cancelar esta cita?*\n\n${await tarjeta(c)}\n\n1️⃣ *Sí*, cancelarla\n2️⃣ *No*, conservarla`);
+    /* ---------- agendar: llena lo que falta, en orden, sin volver a preguntar lo que ya dijo ---------- */
+    const avanzar = async (d, pre = "") => {
+      d = { ...d }; delete d.medicos; delete d.dias; delete d.horas; delete d.citas;
+      if (!d.doctorId) {
+        if (!meds.length) return ir("menu", {}, `${pre}Por ahora no hay agenda disponible 😕. Escríbeme más tarde y con gusto te ayudo.`);
+        if (meds.length === 1) d.doctorId = meds[0].id;
+        else return ir("medico", { ...d, medicos: meds.map(m => m.id) }, `${pre}¿Con quién te gustaría tu cita?\n\n` +
+          meds.map((m, i) => `*${i + 1}.* ${lineaMedico(m)}`).join("\n") + "\n\nDime el número, el nombre o la especialidad.");
+      }
+      const doc = await docGet("doctores", d.doctorId);
+      if (!doc || !meds.some(m => m.id === doc.id)) { delete d.doctorId; return meds.length ? avanzar(d, `${pre}Ese médico no tiene agenda por ahora. `) : ir("menu", {}, `${pre}Por ahora no hay agenda disponible 😕.`); }
+      const citas = await docsDe("citas", "doctorId", doc.id);
 
-    // comandos que funcionan en cualquier momento
-    const CMD = { hola: "menu", menu: "menu", inicio: "menu", "0": "menu", buenas: "menu", "buenos dias": "menu", "buenas tardes": "menu", "buenas noches": "menu",
-      ayuda: "ayuda", "?": "ayuda", agendar: "agendar", "nueva cita": "agendar", "agendar cita": "agendar", "mis citas": "ver", "ver mis citas": "ver", "ver citas": "ver",
-      cancelar: "cancelar", "cancelar cita": "cancelar", ticket: "ticket", "mi ticket": "ticket", "recibir ticket": "ticket" };
-    const folio = original.toUpperCase().match(/\bEC-\d{4}-[A-Z0-9]{5}\b/);
-    const enCaptura = ["nombre", "motivo"].includes(estado);   // aquí el texto libre es la respuesta, no un comando
-    const cmd = CMD[t] && !(enCaptura && !["0", "menu", "hola", "inicio", "ayuda", "?"].includes(t)) ? CMD[t] : null;
+      if (!d.fecha && d.franja === "pronto") { const p = await diasLibres(doc, 1, citas); if (p.length) d.fecha = p[0].fecha; }
+      if (d.fecha && !horasLibres(doc, d.fecha, citas).length) {
+        pre += `${cap(elDia(d.fecha))} ${doc.nombre} ${rangoDelDia(doc, d.fecha) && !enAusencia(doc, d.fecha) ? "ya no tiene espacio" : "no da consulta"} 😕. `;
+        delete d.fecha; delete d.hora;
+      }
+      if (!d.fecha) {
+        const dias = await diasLibres(doc, 6, citas);
+        if (!dias.length) return ir("menu", { sugerir: null }, `${pre}${doc.nombre} no tiene horarios libres en las próximas tres semanas 😕. ¿Te ayudo con algo más?`);
+        return ir("dia", { ...d, dias: dias.map(x => x.fecha) }, `${pre}${pre ? "Estos" : `Con ${doc.nombre}, estos`} son los días con lugar:\n\n` +
+          dias.map((x, i) => `*${i + 1}.* ${cap(fechaLarga(x.fecha))}`).join("\n") + "\n\n¿Cuál te acomoda? Puedes decirme el número o el día (ej. _el martes_).");
+      }
 
-    if (estado === "nuevo" && !cmd) await ir("menu", {}, `¡Hola! 👋 Soy el asistente de citas de *Assistant*.\nTe ayudo a agendar, consultar o cancelar tus citas.\n\n${MENU}`);
-    else if (cmd === "menu") await ir("menu", {}, `${estado === "nuevo" ? "¡Hola! 👋 Soy el asistente de citas de *Assistant*.\nTe ayudo a agendar, consultar o cancelar tus citas.\n\n" : "🏠 *Menú principal*\n\n"}${MENU}`);
-    else if (cmd === "ayuda") resp = AYUDA + (["menu", "nuevo"].includes(estado) ? MENU : "↪️ *Seguimos donde ibas:* responde a la última pregunta 🙂");   // no se pierde el avance
-    else if (cmd === "agendar" || (estado === "menu" && num === 1)) await ofrecerMedicos();
-    else if (cmd === "ver" || (estado === "menu" && num === 2)) await listarCitas("ver");
-    else if (cmd === "cancelar" || (estado === "menu" && num === 3)) await listarCitas("cancelar");
-    else if (cmd === "ticket" || (estado === "menu" && num === 4)) await listarCitas("ticket");
-    else if (folio && !enCaptura) {
-      const c = (await docsDe("citas", "folio", folio[0]))[0];
-      if (c && c.waId === waId && c.estado === "confirmada" && c.fecha >= hoy()) await pedirConfirmCancel(c);
-      else resp = `No encontré una cita activa con el folio *${folio[0]}* en este número.\n\n${MENU}`;
-    } else if (estado === "menu") resp = `🤔 No entendí tu mensaje.\n\n${MENU}`;
-    else if (estado === "ticket") {
-      const ids = datos.citas || [];
-      const c = num >= 1 && num <= ids.length ? await docGet("citas", ids[num - 1]) : null;
-      if (c && c.waId === waId && c.estado === "confirmada") { imagen = await ticket(c); await ir("menu", {}, imagen.caption); }
-      else resp = `Responde con el número de la cita (del 1 al ${ids.length}).` + VOLVER;
-    } else if (estado === "medico") {
-      const ids = datos.medicos || [];
-      if (num >= 1 && num <= ids.length) await ofrecerDias(ids[num - 1]); else resp = `Responde con el número del médico (del 1 al ${ids.length}).` + VOLVER;
-    } else if (estado === "dia") {
-      const dias = datos.dias || [];
-      if (num >= 1 && num <= dias.length) await ofrecerHoras(datos.doctorId, dias[num - 1]); else resp = `Responde con el número del día (del 1 al ${dias.length}).` + VOLVER;
-    } else if (estado === "hora") {
-      const horas = datos.horas || [];
-      if (t === "dias" || t === "días" || t === "otro dia") await ofrecerDias(datos.doctorId);
-      else if (num >= 1 && num <= horas.length) await ir("nombre", { ...datos, hora: horas[num - 1] }, `✅ Elegiste *${fechaLarga(datos.fecha)}, ${hora12(horas[num - 1])}*.\n\n👤 *Agendar cita — paso 4 de 5*\n¿Cuál es el *nombre completo del paciente*?\n(La persona que va a consulta)`);
-      else resp = `Responde con el número de la hora (del 1 al ${horas.length}), o *dias* para cambiar de día.` + VOLVER;
-    } else if (estado === "nombre") {
-      const nombre = original.replace(/\s+/g, " ").slice(0, 90);
-      if (nombre.length < 3 || /^\d+$/.test(nombre)) resp = "✍️ Escribe el *nombre completo* del paciente, por favor (por ejemplo: María López Hernández).";
-      else await ir("edad", { ...datos, nombre }, `👍 Gracias.\n\n🎂 ¿Qué *edad* tiene ${nombre.split(" ")[0]}?\nEscribe solo el número (ej. 34), o *omitir*.`);
-    } else if (estado === "edad") {
-      const sig = "📝 *Agendar cita — paso 5 de 5*\n¿Cuál es el *motivo de la consulta*?\nPor ejemplo: revisión general, dolor de garganta, limpieza dental…\nO escribe *omitir*.";
-      if (t === "omitir") await ir("motivo", { ...datos, edad: "" }, sig);
-      else if (/^\d{1,3}$/.test(t) && Number(t) <= 120) await ir("motivo", { ...datos, edad: t }, sig);
-      else resp = "Escribe la edad solo con números (por ejemplo *34*), o *omitir*.";
-    } else if (estado === "motivo") {
-      const motivo = t === "omitir" ? "" : original.slice(0, 90);
-      const doc = await docGet("doctores", datos.doctorId);
-      await ir("confirmar", { ...datos, motivo }, `🔎 *Revisa que todo esté bien:*\n\n📅 ${cap(fechaLarga(datos.fecha))} · 🕐 ${hora12(datos.hora)}\n👨‍⚕️ ${doc?.nombre || ""}${doc?.especialidad ? ` · ${doc.especialidad}` : ""}\n👤 ${datos.nombre}${datos.edad ? `, ${datos.edad} años` : ""}\n📝 ${motivo || "Consulta"}\n📱 ${telMx(waId)}${doc?.consultorio ? `\n📍 ${doc.consultorio}` : ""}\n\n1️⃣ *Confirmar* la cita\n2️⃣ Elegir *otro horario*\n0️⃣ *No agendar* y volver al menú`);
-    } else if (estado === "confirmar") {
-      if (num === 2) await ofrecerDias(datos.doctorId);
-      else if (num === 1 || ["si", "sí", "confirmar", "confirmo"].includes(t)) {
-        const id = "cit-" + randHex(6);
-        const cuerpo = { id, doctorId: datos.doctorId, fecha: datos.fecha, hora: datos.hora, estado: "confirmada", canal: "whatsapp", waId,
-          paciente: { nombre: datos.nombre, telefono: telMx(waId), edad: datos.edad || "", motivo: datos.motivo || "" }, notas: "" };
-        try {
-          const cita = await enFila(`citas:${datos.doctorId}`, async () => {
-            const c = await REGLAS.citas(USUARIO_BOT, null, cuerpo, id);
-            c.creadoPor = "whatsapp";
-            await docPut("citas", id, c); return c;
-          });
-          imagen = await ticket(cita, "✅ *¡Listo, tu cita quedó confirmada!*\nEste es tu ticket: muéstralo en la recepción al llegar.");
-          await ir("menu", {}, imagen.caption);
-          enviarPush({ doctorId: cita.doctorId }, { titulo: "Nueva cita por WhatsApp", texto: `${cita.paciente.nombre} · ${cita.fecha.split("-").reverse().join("/")} ${hora12(cita.hora)}`, vista: "agenda", etiqueta: "cita-" + id }).catch(() => {});
-        } catch (e) {
-          if (!(e instanceof Rechazo)) throw e;
-          if (e.status === 409 && /Choca|pasó|ausente|no atiende|Fuera del horario|no disponible/.test(e.message)) await ofrecerDias(datos.doctorId, "😕 Alguien acaba de ocupar ese horario. Elige otro:\n\n");
-          else await ir("menu", {}, `😕 No se pudo agendar: ${e.message}\n\n${MENU}`);
+      let libres = horasLibres(doc, d.fecha, citas);
+      let ops = null;
+      if (d.hora && !libres.includes(d.hora)) {
+        const m = minutos(d.hora);
+        ops = [...libres].sort((a, b) => Math.abs(minutos(a) - m) - Math.abs(minutos(b) - m)).slice(0, 4).sort();
+        pre += `A las ${hora12(d.hora)} no tengo lugar ese día, pero tengo cerquita:`;
+        delete d.hora;
+      }
+      if (!d.hora && d.franja === "pronto" && !ops) d.hora = libres[0];
+      if (!d.hora) {
+        if (!ops && FRANJAS[d.franja]) {
+          const [a, b] = FRANJAS[d.franja], f = libres.filter(h => minutos(h) >= a && minutos(h) < b);
+          if (f.length) ops = f; else pre += `${cap(FRANJA_TXT[d.franja])} ya no hay lugar ese día, pero tengo estos:`;
         }
-      } else resp = "Responde *1* para confirmar, *2* para elegir otro horario o *0* para volver al menú.";
-    } else if (estado === "cancelar") {
+        ops = (ops || libres).slice(0, MAX_HORAS);
+        const intro = /:\s*$/.test(pre) ? `${pre.trim()}\n\n` : `${pre}Para *${elDia(d.fecha)}* tengo estos horarios:\n\n`;
+        return ir("hora", { ...d, horas: ops }, intro + ops.map((h, i) => `*${i + 1}.* ${hora12(h)}`).join("\n") +
+          "\n\n¿Cuál prefieres? Dime el número o la hora (ej. _a las 11_). Si quieres otro día, dímelo.");
+      }
+      delete d.franja;
+      const cuando = `*${elDia(d.fecha)} a las ${hora12(d.hora)}* con ${doc.nombre}`;
+
+      if (!d.nombre) {
+        if (d.conocido && !d.preguntado) return ir("quien", { ...d, preguntado: true }, `${pre}¡Perfecto! Te aparto ${cuando} ✨\n\n¿La cita es para *${d.conocido.nombre}*?`);
+        return ir("nombre", d, `${pre}${d.preguntado ? "Claro." : `¡Perfecto! Te aparto ${cuando} ✨`}\n\n¿A nombre de quién la registro? Escríbeme el *nombre completo* del paciente.`);
+      }
+      if (d.edad === undefined) return ir("edad", d, `${pre}Gracias. ¿Qué edad tiene ${primerNombre(d.nombre)}? (si prefieres no decirlo, escribe _omitir_)`);
+      if (d.motivo === undefined) return ir("motivo", d, `${pre}Y cuéntame brevemente, ¿cuál es el motivo de la consulta? (ej. _revisión, dolor de garganta, limpieza_). Si prefieres no decirlo, escribe _omitir_.`);
+      return ir("confirmar", d, `${pre}Así quedaría tu cita:\n\n📅 ${cap(fechaLarga(d.fecha))} a las ${hora12(d.hora)}\n👨‍⚕️ ${lineaMedico(doc)}\n👤 ${d.nombre}${d.edad ? `, ${d.edad}${/mes/.test(d.edad) ? "" : " años"}` : ""}\n📝 ${d.motivo || "Consulta"}` +
+        `${doc.consultorio ? `\n📍 ${doc.consultorio}` : ""}${d.reemplaza ? "\n\n_Tu cita anterior se cancelará al confirmar esta._" : ""}\n\n¿La confirmo? Responde *sí*, o dime qué quieres cambiar (día, hora, nombre…).`);
+    };
+
+    const empezarAgenda = async (E, extra = {}) => {
+      const d = { ...extra };
+      if (E.medico) d.doctorId = E.medico.id;
+      if (E.fecha) d.fecha = E.fecha;
+      if (E.hora) d.hora = E.hora;
+      if (E.franja) d.franja = E.franja;
+      if (E.nombre) d.nombre = E.nombre;
+      if (E.edad) d.edad = E.edad;
+      if (E.motivo) d.motivo = E.motivo;
+      if (!d.nombre && !d.conocido) { const p = await ultimoPaciente(waId); if (p) d.conocido = p; }
+      return avanzar(d);
+    };
+    /* Correcciones dentro del flujo: "mejor el jueves", "a las 5", "con el dentista" */
+    const aplicar = (d, E) => {
+      let cambio = false;
+      if (E.medico && E.medico.id !== d.doctorId && (E.medicoFuerte || !d.doctorId)) { d.doctorId = E.medico.id; delete d.fecha; delete d.hora; cambio = true; }
+      if (E.fecha && E.fecha !== d.fecha) { d.fecha = E.fecha; delete d.hora; cambio = true; }
+      if (E.hora && E.hora !== d.hora) { d.hora = E.hora; cambio = true; }
+      if (E.franja && !E.hora) { d.franja = E.franja; delete d.hora; cambio = true; }
+      // datos del paciente dichos antes de tiempo ("es para mi hija Sofía, 7 años"): se guardan sin preguntar otra vez
+      if (E.nombre && !d.nombre) { d.nombre = E.nombre; d.preguntado = true; cambio = true; }
+      if (E.edad && d.edad === undefined) { d.edad = E.edad; cambio = true; }
+      return cambio;
+    };
+
+    const listarCitas = async (accion, E = null) => {
+      let cs = await misCitas(waId);
+      // "cancela la del dentista" / "el ticket de la del jueves": si eso deja una sola, se va directo
+      if (E && cs.length > 1) {
+        const f = cs.filter(c => (!E.medico || c.doctorId === E.medico.id) && (!E.fecha || c.fecha === E.fecha));
+        if (f.length && f.length < cs.length) cs = f;
+      }
+      if (!cs.length) return ir("menu", { sugerir: "agendar" }, accion === "ver" || accion === "ticket"
+        ? "No encuentro citas próximas con este número 🤔. ¿Quieres que te agende una?"
+        : "No encuentro citas próximas con este número 🤔. Si la agendaron desde otro teléfono, mándame el folio. ¿O quieres agendar una nueva?");
+      if (accion === "ver") {
+        const tarjetas = (await Promise.all(cs.map((c, i) => tarjeta(c, cs.length > 1 ? i + 1 : null)))).join("\n\n");
+        return ir("menu", {}, `${cs.length === 1 ? "Tienes esta cita:" : `Tienes ${cs.length} citas próximas:`}\n\n${tarjetas}\n\n¿Necesitas algo más? Puedo mandarte el ticket, cambiarla o cancelarla.`);
+      }
+      if (cs.length === 1) {
+        if (accion === "ticket") { imagen = await ticket(cs[0]); return ir("menu", {}, imagen.caption); }
+        if (accion === "cancelar") return pedirConfirmCancel(cs[0]);
+        return empezarCambio(cs[0]);
+      }
+      const tarjetas = (await Promise.all(cs.map((c, i) => tarjeta(c, i + 1)))).join("\n\n");
+      const pregunta = { ticket: "¿De cuál quieres el ticket?", cancelar: "¿Cuál quieres cancelar?", cambiar: "¿Cuál quieres cambiar?" }[accion];
+      return ir(accion, { citas: cs.map(c => c.id) }, `Tienes ${cs.length} citas próximas:\n\n${tarjetas}\n\n${pregunta} Dime el número.`);
+    };
+    const empezarCambio = async (c, E = null) => {
+      const d = { doctorId: c.doctorId, nombre: c.paciente?.nombre, edad: c.paciente?.edad || "", motivo: c.paciente?.motivo || "", reemplaza: c.id };
+      if (E) aplicar(d, E);
+      return avanzar(d, `Va, cambiemos tu cita ${delDia(c.fecha)} a las ${hora12(c.hora)} 🔄\n\n`);
+    };
+    const pedirConfirmCancel = async (c) => ir("confirmarCancel", { citaId: c.id }, `¿Seguro que quieres cancelar esta cita?\n\n${await tarjeta(c)}\n\nResponde *sí* para cancelarla o *no* para conservarla. Si prefieres, también puedo *cambiarla* a otro día.`);
+
+    const infoMedico = (tipo, E) => {
+      const doc = (E.medico || meds.find(m => m.id === datos.doctorId) || (meds.length === 1 ? meds[0] : null));
+      const de = m => {
+        if (tipo === "costo") return m.costoConsulta ? `La consulta con ${m.nombre} cuesta *$${Number(m.costoConsulta).toLocaleString("es-MX")} MXN*.` : `El costo de la consulta con ${m.nombre} te lo confirman en el consultorio.`;
+        if (tipo === "ubicacion") return m.consultorio || m.direccion ? `${m.nombre} atiende en 📍 *${[m.consultorio, m.direccion].filter(Boolean).join(", ")}*.` : `Aún no tengo la dirección de ${m.nombre}; te la confirman en el consultorio.`;
+        return punto(`${m.nombre} atiende ${horarioTexto(m) || "con horario por confirmar"}`);
+      };
+      if (doc) return de(doc);
+      if (!meds.length) return "Por ahora no tengo médicos con agenda disponible.";
+      return meds.map(m => `• ${de(m)}`).join("\n");
+    };
+
+    const agendarYa = async () => {
+      const id = "cit-" + randHex(6);
+      const cuerpo = { id, doctorId: datos.doctorId, fecha: datos.fecha, hora: datos.hora, estado: "confirmada", canal: "whatsapp", waId,
+        paciente: { nombre: datos.nombre, telefono: telMx(waId), edad: datos.edad || "", motivo: datos.motivo || "" }, notas: datos.reemplaza ? "Reprogramada por WhatsApp" : "" };
+      try {
+        const cita = await enFila(`citas:${datos.doctorId}`, async () => {
+          const c = await REGLAS.citas(USUARIO_BOT, null, cuerpo, id);
+          c.creadoPor = "whatsapp";
+          await docPut("citas", id, c); return c;
+        });
+        let anterior = null;
+        if (datos.reemplaza) anterior = await cancelarCita(datos.reemplaza, "Reprogramada por el paciente vía WhatsApp").catch(e => { console.error("bot: no se canceló la cita anterior:", e.message); return null; });
+        imagen = await ticket(cita, `✅ ¡Listo${perfil ? `, ${primerNombre(perfil)}` : ""}! Tu cita quedó confirmada${anterior ? " y la anterior ya quedó cancelada" : ""}.`);
+        await ir("menu", {}, imagen.caption);
+        enviarPush({ doctorId: cita.doctorId }, { titulo: datos.reemplaza ? "Cita reprogramada por WhatsApp" : "Nueva cita por WhatsApp", texto: `${cita.paciente.nombre} · ${cita.fecha.split("-").reverse().join("/")} ${hora12(cita.hora)}`, vista: "agenda", etiqueta: "cita-" + id }).catch(() => {});
+      } catch (e) {
+        if (!(e instanceof Rechazo)) throw e;
+        if (e.status === 409 && /Choca|pasó|ausente|no atiende|Fuera del horario|no disponible/.test(e.message)) { const d = { ...datos }; delete d.hora; await avanzar(d, "Uy, alguien acaba de ocupar ese horario 😕. "); }
+        else await ir("menu", {}, `😕 No pude agendarla: ${e.message}\n\nSi quieres, intenta con otro médico o escríbele directo al consultorio.`);
+      }
+    };
+    const cancelarCita = async (id, motivo) => {
+      const c = await enFila(`citas:${(await docGet("citas", id))?.doctorId}`, async () => {
+        const previo = await docGet("citas", id);
+        if (!previo || previo.waId !== waId || previo.estado !== "confirmada") throw new Rechazo("Esa cita ya no se puede cancelar (quizá ya estaba cancelada o atendida).", 409);
+        const nuevo = { ...previo, estado: "cancelada", motivoCancelacion: motivo, canceladaPor: "whatsapp", cancelada: new Date().toISOString() };
+        const final = await REGLAS.citas(USUARIO_BOT, previo, nuevo, id);
+        await docPut("citas", id, final); return final;
+      });
+      destinoRecepcion(c.doctorId).then(dest => enviarPush(dest, { titulo: "Cita cancelada por WhatsApp", texto: `${c.paciente?.nombre} · ${c.fecha.split("-").reverse().join("/")} ${hora12(c.hora)} · ${motivo}`, vista: "agenda" })).catch(() => {});
+      return c;
+    };
+    const elegirCita = async (E) => {
       const ids = datos.citas || [];
-      const c = num >= 1 && num <= ids.length ? await docGet("citas", ids[num - 1]) : null;
-      if (c && c.waId === waId && c.estado === "confirmada") await pedirConfirmCancel(c);
-      else resp = `Responde con el número de la cita que quieres cancelar (del 1 al ${ids.length}).` + VOLVER;
-    } else if (estado === "confirmarCancel") {
-      if (num === 2 || t === "no") await ir("menu", {}, `👌 Perfecto, tu cita sigue en pie.\n\n${MENU}`);
-      else if (num === 1 || t === "si" || t === "sí") {
-        const id = datos.citaId;
-        try {
-          const c = await enFila(`citas:${(await docGet("citas", id))?.doctorId}`, async () => {
-            const previo = await docGet("citas", id);
-            if (!previo || previo.waId !== waId || previo.estado !== "confirmada") throw new Rechazo("Esa cita ya no se puede cancelar (quizá ya estaba cancelada o atendida).", 409);
-            const nuevo = { ...previo, estado: "cancelada", motivoCancelacion: "Cancelada por el paciente vía WhatsApp", canceladaPor: "whatsapp", cancelada: new Date().toISOString() };
-            const final = await REGLAS.citas(USUARIO_BOT, previo, nuevo, id);
-            await docPut("citas", id, final); return final;
-          });
-          const doc = await docGet("doctores", c.doctorId);
-          await ir("menu", {}, `✅ *Cita cancelada*\n\nCancelamos tu cita del *${fechaLarga(c.fecha)}, ${hora12(c.hora)}* con ${doc?.nombre || "el médico"} (folio ${c.folio}). Ya avisamos al consultorio.\n\n¿Quieres agendar en otra fecha? Escribe *agendar* o *1*.\n\n${MENU}`);
-          destinoRecepcion(c.doctorId).then(dest => enviarPush(dest, { titulo: "Cita cancelada por WhatsApp", texto: `${c.paciente?.nombre} · ${c.fecha.split("-").reverse().join("/")} ${hora12(c.hora)}`, vista: "agenda" })).catch(() => {});
-        } catch (e) {
-          if (!(e instanceof Rechazo)) throw e;
-          await ir("menu", {}, `😕 ${e.message}\n\n${MENU}`);
+      return E.num >= 1 && E.num <= ids.length ? docGet("citas", ids[E.num - 1]) : null;
+    };
+
+    /* ---------- un mensaje → una respuesta. Devuelve false si no entendió ---------- */
+    const procesar = async (E) => {
+      const { t, num } = E;
+      const enCaptura = ["nombre", "motivo"].includes(estado) || (estado === "edad" && sacarEdad(t));
+      let intent = enCaptura ? (["0", "menu", "inicio", "ayuda"].includes(t) ? (t === "ayuda" ? "ayuda" : "menu") : null) : E.intencion;
+      const enAgenda = PASOS_AGENDA.includes(estado);
+      // dentro de la agenda, "cita"/"consulta" no reinicia: son correcciones
+      if (enAgenda && intent === "agendar") intent = null;
+      if (enAgenda && intent === "saludo" && t !== "menu" && t !== "inicio") {
+        if (!E.fecha && !E.hora && !E.medico && !E.siNo && datos.pregunta) { resp = `¡Hola de nuevo! 👋 Seguimos con tu cita:\n\n${datos.pregunta}\n\n_(Si prefieres empezar de cero, escribe *0*.)_`; return true; }
+        intent = null;
+      }
+      // "sí, gracias" confirma; no se despide
+      if (E.siNo && ["gracias", "saludo"].includes(intent) && (enAgenda || estado === "confirmarCancel" || datos.sugerir)) intent = null;
+      if (estado === "confirmarCancel" && intent === "cambiar") intent = null;   // se cambia la cita que ya eligió
+      // a media agenda, "cancela"/"ya no" = dejar de agendar; "cancelar mi cita" = otra cosa
+      if (enAgenda && intent === "cancelar" && !/\b(mi|la|una) cita\b|\bfolio\b/.test(t)) {
+        await ir("menu", {}, `Va, dejo ${datos.reemplaza ? "tu cita como estaba" : "la cita sin agendar"} 👍. ¿Te ayudo con algo más?`); return true;
+      }
+
+      const folio = !enCaptura && E.original.toUpperCase().match(/\bEC-\d{4}-[A-Z0-9]{5}\b/);
+      if (folio) {
+        const c = (await docsDe("citas", "folio", folio[0]))[0];
+        if (!(c && c.waId === waId && c.estado === "confirmada" && c.fecha >= hoy())) { await ir("menu", {}, `No encontré una cita activa con el folio *${folio[0]}* en este número 🤔.`); return true; }
+        if (intent === "ticket") { imagen = await ticket(c); await ir("menu", {}, imagen.caption); }
+        else if (intent === "cambiar") await empezarCambio(c, E);
+        else if (intent === "ver") await ir("menu", {}, `Esta es tu cita:\n\n${await tarjeta(c)}`);
+        else await pedirConfirmCancel(c);
+        return true;
+      }
+
+      if (intent === "menu" || (intent === "saludo" && !E.medico && !E.fecha)) {
+        const p = !["nuevo"].includes(estado) ? null : (perfil ? { nombre: perfil } : await ultimoPaciente(waId));
+        const hola = estado === "nuevo" || intent === "saludo"
+          ? `¡Hola${p ? ` de nuevo, ${primerNombre(p.nombre)}` : ""}! 👋 Soy el asistente de citas de *Assistant*. Te ayudo a agendar, cambiar o cancelar tus citas.\n\n`
+          : "Va, empecemos de nuevo 🙂\n\n";
+        await ir("menu", {}, hola + MENU); return true;
+      }
+      if (intent === "ayuda") { resp = AYUDA + (enAgenda && datos.pregunta ? `\n\n↪️ Seguimos donde íbamos:\n${datos.pregunta}` : ""); return true; }
+      if (intent === "gracias") { await ir("menu", {}, `¡Con mucho gusto${perfil ? `, ${primerNombre(perfil)}` : ""}! 😊 Aquí estoy si necesitas algo más.`); return true; }
+      if (intent === "costo" || intent === "ubicacion" || intent === "horario") {
+        const info = infoMedico(intent, E);
+        if (enAgenda && datos.pregunta) resp = `${info}\n\n↪️ ${datos.pregunta}`;
+        else await ir("menu", { sugerir: E.medico?.id || (meds.length === 1 ? meds[0].id : "agendar") }, `${info}\n\n¿Quieres que te agende una cita?`);
+        return true;
+      }
+      if (intent === "ver") { await listarCitas("ver"); return true; }
+      if (intent === "ticket") { await listarCitas("ticket", E); return true; }
+      if (intent === "cancelar" && estado !== "confirmarCancel") { await listarCitas("cancelar", E); return true; }
+      if (intent === "cambiar") {
+        // "cambiar mi cita del jueves al martes a las 5": lo de antes de "al/para" señala la cita; lo de después, el nuevo horario
+        const [, antes = t, despues = ""] = t.match(/^(.*?)\b(?:al|para el|para|mejor el|a el)\s+(.+)$/) || [];
+        const fCita = sacarFecha(antes), fNueva = despues ? sacarFecha(despues) : null;
+        let cs = (await misCitas(waId)).filter(c => !E.medico || !E.medicoFuerte || c.doctorId === E.medico.id);
+        if (fCita && cs.some(c => c.fecha === fCita)) cs = cs.filter(c => c.fecha === fCita);
+        const nuevo = { ...E, medico: null, fecha: fNueva || (fCita && !cs.some(c => c.fecha === fCita) ? fCita : null), hora: despues ? sacarHora(despues) : E.hora };
+        if (cs.length === 1) await empezarCambio(cs[0], nuevo);
+        else { await listarCitas("cambiar", { medico: null, fecha: null }); datos.nuevo = { fecha: nuevo.fecha, hora: nuevo.hora, franja: nuevo.franja }; }
+        return true;
+      }
+      if (intent === "agendar") { await empezarAgenda(E); return true; }
+
+      // mientras da sus datos todavía puede corregir el horario: "no, mejor otro día", "mejor a las 5"
+      if (["quien", "nombre", "edad", "motivo"].includes(estado)) {
+        const d = { ...datos };
+        if (/\b(otro dia|otra fecha|otra hora|otro horario|otros horarios|otros dias)\b/.test(t)) { delete d.fecha; delete d.hora; await avanzar(d, "Claro. "); return true; }
+        if ((E.fecha || E.hora || (E.medico && E.medicoFuerte)) && /\b(mejor|cambia|cambiar|mejor el|mejor a|no)\b/.test(t) && aplicar(d, E)) { await avanzar(d, "Claro. "); return true; }
+      }
+      switch (estado) {
+        case "nuevo":
+        case "menu": {
+          if (num >= 1 && num <= 5) { await [() => empezarAgenda(E), () => listarCitas("ver"), () => listarCitas("cambiar"), () => listarCitas("cancelar"), () => listarCitas("ticket")][num - 1](); return true; }
+          if (E.siNo === "si" && datos.sugerir) { await empezarAgenda({ ...E, medico: E.medico || meds.find(m => m.id === datos.sugerir) }); return true; }
+          if (E.siNo === "no" && datos.sugerir) { await ir("menu", {}, "Va 🙂. Aquí estoy si necesitas algo."); return true; }
+          if (E.medico || E.fecha || E.hora || E.nombre) { await empezarAgenda(E); return true; }   // "con el dentista el martes"
+          return false;
         }
-      } else resp = "Responde *1* para cancelarla o *2* para conservarla.";
-    } else await ir("menu", {}, MENU);
+        case "medico": {
+          const ids = datos.medicos || [];
+          if (num >= 1 && num <= ids.length) { await avanzar({ ...datos, doctorId: ids[num - 1] }); return true; }
+          const d = { ...datos }; if (aplicar(d, E) && d.doctorId) { await avanzar(d); return true; }
+          if (E.fecha || E.hora || E.franja) { aplicar(d, E); resp = `Anotado 📝. ¿Y con qué médico? Dime el número o la especialidad.`; datos = d; return true; }
+          return false;
+        }
+        case "dia": {
+          const dias = datos.dias || [];
+          if (num >= 1 && num <= dias.length) { await avanzar({ ...datos, fecha: dias[num - 1] }); return true; }
+          const d = { ...datos }; if (aplicar(d, E)) { await avanzar(d); return true; }
+          if (E.siNo === "si" && dias.length) { await avanzar({ ...datos, fecha: dias[0] }); return true; }
+          return false;
+        }
+        case "hora": {
+          const horas = datos.horas || [];
+          if (num >= 1 && num <= horas.length) { await avanzar({ ...datos, hora: horas[num - 1] }); return true; }
+          if (/\b(otro dia|otra fecha|otros dias|dias|cambiar (el|de) dia)\b/.test(t)) { const d = { ...datos }; delete d.fecha; delete d.hora; delete d.franja; await avanzar(d); return true; }
+          const d = { ...datos }; if (aplicar(d, E)) { await avanzar(d); return true; }
+          if (E.siNo === "si" && horas.length === 1) { await avanzar({ ...datos, hora: horas[0] }); return true; }
+          return false;
+        }
+        case "quien": {
+          if (E.nombre) { await avanzar({ ...datos, nombre: E.nombre, ...(E.edad ? { edad: E.edad } : {}) }); return true; }
+          if (E.siNo === "si") { await avanzar({ ...datos, nombre: datos.conocido.nombre, edad: datos.conocido.edad || undefined }); return true; }
+          if (E.siNo === "no" || /\bpara mi\b|\bpara otra persona\b|\botra persona\b/.test(t)) { await avanzar({ ...datos }); return true; }
+          const n = sacarNombre(E.original);
+          if (n && n.includes(" ")) { await avanzar({ ...datos, nombre: n }); return true; }
+          return false;
+        }
+        case "nombre": {
+          let n = E.nombre || sacarNombre(E.original);
+          if (!n) return false;
+          const { parcial, ...resto } = datos;
+          // pedimos nombre completo: si llega una sola palabra, se piden los apellidos una vez
+          if (!parcial && !n.includes(" ")) { await ir("nombre", { ...datos, parcial: n }, `¿Y los apellidos de ${n}? Escríbeme el nombre completo, por favor.`); return true; }
+          // si después manda solo los apellidos ("Pérez López"), se juntan con el nombre
+          if (parcial && !n.toLowerCase().startsWith(parcial.toLowerCase()) && n !== parcial) n = `${parcial} ${n}`;
+          await avanzar({ ...resto, nombre: n, ...(E.edad ? { edad: E.edad } : {}), ...(E.motivo ? { motivo: E.motivo } : {}) }); return true;
+        }
+        case "edad": {
+          if (E.nombre && E.nombre !== datos.nombre) { await avanzar({ ...datos, nombre: E.nombre, edad: E.edad || undefined }, "Corregido ✍️. "); return true; }
+          if (/\b(omitir|no se|prefiero no|paso|no quiero)\b/.test(t)) { await avanzar({ ...datos, edad: "" }); return true; }
+          const e = E.edadClaude || sacarEdad(t);
+          if (!e) return false;
+          await avanzar({ ...datos, edad: e }); return true;
+        }
+        case "motivo": {
+          if (E.nombre && E.nombre !== datos.nombre) { await avanzar({ ...datos, nombre: E.nombre, edad: E.edad || undefined }, "Corregido ✍️. "); return true; }
+          const motivo = /^(omitir|ninguno|nada|no se|prefiero no)$/.test(t) ? "" : (E.motivo || E.original).slice(0, 90);
+          await avanzar({ ...datos, motivo }); return true;
+        }
+        case "confirmar": {
+          const d = { ...datos };
+          if ((E.fecha || E.hora || E.medico || E.franja) && aplicar(d, E)) { await avanzar(d); return true; }   // "sí, pero a las 5"
+          if (E.siNo === "si" || num === 1) { await agendarYa(); return true; }
+          if (E.siNo === "no") { await ir("menu", {}, "Va, no la agendo 👍. Si cambias de opinión, aquí estoy."); return true; }
+          if (/\bnombre\b/.test(t)) { delete d.nombre; d.preguntado = true; await avanzar(d); return true; }
+          if (/\bmotivo\b/.test(t)) { delete d.motivo; await avanzar(d); return true; }
+          if (/\bedad\b/.test(t)) { delete d.edad; await avanzar(d); return true; }
+          if (num === 2 || /\b(otro horario|otra hora|otro dia|otra fecha)\b/.test(t)) { delete d.fecha; delete d.hora; await avanzar(d); return true; }
+          if (aplicar(d, E)) { await avanzar(d); return true; }
+          return false;
+        }
+        case "cambiar": {
+          let c = await elegirCita(E);
+          if (!c && (E.fecha || E.medico)) {   // "la del jueves" / "la de la pediatra"
+            const cs = (await Promise.all((datos.citas || []).map(id => docGet("citas", id)))).filter(x => x && (!E.fecha || x.fecha === E.fecha) && (!E.medico || x.doctorId === E.medico.id));
+            if (cs.length === 1) c = cs[0];
+          }
+          if (c && c.waId === waId && c.estado === "confirmada") { await empezarCambio(c, datos.nuevo ? { ...datos.nuevo, medico: null } : null); return true; }
+          return false;
+        }
+        case "ticket": {
+          const c = await elegirCita(E);
+          if (c && c.waId === waId && c.estado === "confirmada") { imagen = await ticket(c); await ir("menu", {}, imagen.caption); return true; }
+          return false;
+        }
+        case "cancelar": {
+          const c = await elegirCita(E);
+          if (c && c.waId === waId && c.estado === "confirmada") { await pedirConfirmCancel(c); return true; }
+          return false;
+        }
+        case "confirmarCancel": {
+          if (intent === "cambiar" || /\b(cambiar|cambiarla|moverla|otro dia)\b/.test(t)) { const c = await docGet("citas", datos.citaId); if (c) { await empezarCambio(c, E); return true; } }
+          if (E.siNo === "no" || num === 2) { await ir("menu", {}, "Perfecto, tu cita sigue en pie 👌."); return true; }
+          if (E.siNo === "si" || num === 1 || intent === "cancelar") {
+            try {
+              const c = await cancelarCita(datos.citaId, "Cancelada por el paciente vía WhatsApp");
+              const doc = await docGet("doctores", c.doctorId);
+              await ir("menu", { sugerir: c.doctorId }, `Listo, cancelé tu cita *${delDia(c.fecha)} a las ${hora12(c.hora)}* con ${doc?.nombre || "el médico"} y ya avisé al consultorio ✅.\n\n¿Quieres agendar en otra fecha?`);
+            } catch (e) {
+              if (!(e instanceof Rechazo)) throw e;
+              await ir("menu", {}, `😕 ${e.message}`);
+            }
+            return true;
+          }
+          return false;
+        }
+      }
+      return false;
+    };
+
+    const E = { ...entender(original, meds), original };
+    let entendido = await procesar(E);
+    if (!entendido && hayClaude()) {
+      const opciones = estado === "medico" ? (datos.medicos || []).map(id => lineaMedico(meds.find(m => m.id === id) || { nombre: id }))
+        : estado === "dia" ? (datos.dias || []).map(f => `${f} (${fechaLarga(f)})`)
+        : estado === "hora" ? (datos.horas || []).map(h => `${h} (${hora12(h)})`) : [];
+      const c = await interpretarConClaude(original, { estado, pregunta: datos.pregunta, medicos: meds, opciones });
+      if (c) {
+        const E2 = { ...E, intencion: c.intencion === "otra" ? null : c.intencion, medico: c.medico ? meds[c.medico - 1] : E.medico, medicoFuerte: c.medico ? true : E.medicoFuerte,
+          fecha: c.fecha || E.fecha, hora: c.hora || E.hora, franja: c.franja || E.franja, siNo: c.si_no || E.siNo,
+          nombre: c.nombre || E.nombre, edad: c.edad || E.edad, edadClaude: c.edad || null, motivo: c.motivo || null };
+        entendido = await procesar(E2);
+      }
+    }
+    if (!entendido) {
+      const otraVez = {
+        medico: `Perdón, no identifiqué al médico 😅. Dime el número de la lista o la especialidad (ej. _pediatra_).`,
+        dia: `No me quedó claro el día 😅. Dime el número de la lista o algo como _el martes_ o _mañana_.`,
+        hora: `No me quedó clara la hora 😅. Dime el número de la lista o algo como _a las 11_. Si prefieres otro día, dímelo.`,
+        quien: `¿La cita es para *${datos.conocido?.nombre}*? Responde *sí*, o escríbeme el nombre de quien va a consulta.`,
+        nombre: `Escríbeme el *nombre completo* del paciente, por favor (ej. _María López Hernández_).`,
+        edad: `Escríbeme la edad con número (ej. _34_ o _8 meses_), o _omitir_.`,
+        confirmar: `¿La confirmo? Responde *sí*, o dime qué cambiar (ej. _mejor a las 5_, _otro día_, _cambiar nombre_).`,
+        cambiar: `Dime el número de la cita que quieres cambiar.`,
+        ticket: `Dime el número de la cita de la que quieres el ticket.`,
+        cancelar: `Dime el número de la cita que quieres cancelar.`,
+        confirmarCancel: `Responde *sí* para cancelarla, *no* para conservarla, o *cambiar* para moverla a otro día.`,
+      }[estado];
+      if (otraVez) resp = otraVez;
+      else await ir("menu", {}, `Perdón, no te entendí bien 😅.\n\n${MENU}`);
+    }
 
     await guardarConv(waId, estado, datos);
     // con imagen, el texto viaja como pie de foto (WhatsApp lo muestra junto al QR)
