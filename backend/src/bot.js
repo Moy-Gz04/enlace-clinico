@@ -84,7 +84,18 @@ function horarioTexto(doc) {
   }
   return [...grupos].map(([k, ds]) => `${ds.length > 1 ? ds.slice(0, -1).join(", ") + " y " + ds.at(-1) : ds[0]}, de ${k}`).join("; ");
 }
-const lineaMedico = m => `${m.nombre}${m.especialidad ? ` (${m.especialidad})` : ""}`;
+const lineaMedico = m => `${m.nombre}${m.especialidad ? ` · ${m.especialidad}` : ""}`;
+/* ¿Por qué sí o no cabe una cita? libre | dia (no atiende ese día o está ausente) | fuera (fuera de su horario) | ocupado | paso */
+function estadoHorario(doc, fecha, hora, citas) {
+  const r = rangoDelDia(doc, fecha);
+  if (!r || enAusencia(doc, fecha)) return "dia";
+  if (!hora) return horasLibres(doc, fecha, citas).length ? "libre" : "ocupado";
+  const m = minutos(hora);
+  if (m < r.inicio || m + r.dur > r.fin) return "fuera";
+  const motivo = conflicto(doc, fecha, hora, citas, null, r.dur);
+  return !motivo ? "libre" : /pasó/.test(motivo) ? "paso" : "ocupado";
+}
+const rangoTexto = (doc, fecha) => { const r = rangoDelDia(doc, fecha); return r ? `de ${hora12(hhmm(r.inicio))} a ${hora12(hhmm(r.fin))}` : ""; };
 
 async function tarjeta(c, n = null) {
   const doc = await docGet("doctores", c.doctorId);
@@ -138,8 +149,19 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
       if (!d.doctorId) {
         if (!meds.length) return ir("menu", {}, `${pre}Por ahora no hay agenda disponible 😕. Escríbeme más tarde y con gusto te ayudo.`);
         if (meds.length === 1) d.doctorId = meds[0].id;
-        else return ir("medico", { ...d, medicos: meds.map(m => m.id) }, `${pre}¿Con quién te gustaría tu cita?\n\n` +
-          meds.map((m, i) => `*${i + 1}.* ${lineaMedico(m)}`).join("\n") + "\n\nDime el número, el nombre o la especialidad.");
+        else {
+          let lista = meds.map(m => ({ m, nota: "" })), intro = `${pre}¿Con quién te gustaría tu cita?`;
+          if (d.fecha) {
+            const pedido = `*${elDia(d.fecha)}${d.hora ? ` a las ${hora12(d.hora)}` : ""}*`;
+            const NOTA = { libre: d.hora ? "✅ tiene ese horario" : "✅ tiene lugar", dia: "no atiende ese día", fuera: "no atiende a esa hora", ocupado: d.hora ? "ya está ocupado a esa hora" : "ya no tiene lugar", paso: "esa hora ya pasó" };
+            lista = await Promise.all(meds.map(async m => { const e = estadoHorario(m, d.fecha, d.hora, await docsDe("citas", "doctorId", m.id)); return { m, e, nota: ` — ${NOTA[e]}` }; }));
+            lista.sort((a, b) => (a.e === "libre" ? 0 : 1) - (b.e === "libre" ? 0 : 1));
+            const n = lista.filter(x => x.e === "libre").length;
+            intro = `${pre}Claro, para ${pedido} 👍 ${n ? "¿Con quién la quieres?" : "Nadie tiene justo ese horario 😕, pero elige al médico y te doy lo más cercano:"}`;
+          }
+          return ir("medico", { ...d, medicos: lista.map(x => x.m.id) }, `${intro}\n\n` +
+            lista.map((x, i) => `*${i + 1}.* ${lineaMedico(x.m)}${x.nota}`).join("\n") + "\n\nDime el número, el nombre o la especialidad.");
+        }
       }
       const doc = await docGet("doctores", d.doctorId);
       if (!doc || !meds.some(m => m.id === doc.id)) { delete d.doctorId; return meds.length ? avanzar(d, `${pre}Ese médico no tiene agenda por ahora. `) : ir("menu", {}, `${pre}Por ahora no hay agenda disponible 😕.`); }
@@ -147,14 +169,17 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
 
       if (!d.fecha && d.franja === "pronto") { const p = await diasLibres(doc, 1, citas); if (p.length) d.fecha = p[0].fecha; }
       if (d.fecha && !horasLibres(doc, d.fecha, citas).length) {
-        pre += `${cap(elDia(d.fecha))} ${doc.nombre} ${rangoDelDia(doc, d.fecha) && !enAusencia(doc, d.fecha) ? "ya no tiene espacio" : "no da consulta"} 😕. `;
+        pre += `${doc.nombre} ${rangoDelDia(doc, d.fecha) && !enAusencia(doc, d.fecha) ? "ya no tiene espacio" : "no da consulta"} ${elDia(d.fecha)} 😕. `;
+        d.sugerencia = await otrosConHorario(doc, d.fecha, d.hora);
+        d.quiereFecha = d.fecha; d.quiere = d.hora || d.quiere;
         delete d.fecha; delete d.hora;
       }
       if (!d.fecha) {
         const dias = await diasLibres(doc, 6, citas);
         if (!dias.length) return ir("menu", { sugerir: null }, `${pre}${doc.nombre} no tiene horarios libres en las próximas tres semanas 😕. ¿Te ayudo con algo más?`);
+        const sug = d.sugerencia || ""; delete d.sugerencia;
         return ir("dia", { ...d, dias: dias.map(x => x.fecha) }, `${pre}${pre ? "Estos" : `Con ${doc.nombre}, estos`} son los días con lugar:\n\n` +
-          dias.map((x, i) => `*${i + 1}.* ${cap(fechaLarga(x.fecha))}`).join("\n") + "\n\n¿Cuál te acomoda? Puedes decirme el número o el día (ej. _el martes_).");
+          dias.map((x, i) => `*${i + 1}.* ${cap(fechaLarga(x.fecha))}`).join("\n") + "\n\n¿Cuál te acomoda? Puedes decirme el número o el día (ej. _el martes_)." + sug);
       }
 
       let libres = horasLibres(doc, d.fecha, citas);
@@ -162,7 +187,12 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
       if (d.hora && !libres.includes(d.hora)) {
         const m = minutos(d.hora);
         ops = [...libres].sort((a, b) => Math.abs(minutos(a) - m) - Math.abs(minutos(b) - m)).slice(0, 4).sort();
-        pre += `A las ${hora12(d.hora)} no tengo lugar ese día, pero tengo cerquita:`;
+        const e = estadoHorario(doc, d.fecha, d.hora, citas);
+        const porque = e === "fuera" ? `${doc.nombre} atiende ${elDia(d.fecha)} ${rangoTexto(doc, d.fecha)}, así que a las ${hora12(d.hora)} no es posible.`
+          : e === "paso" ? `Las ${hora12(d.hora)} de hoy ya pasaron.`
+          : `A las ${hora12(d.hora)} ${doc.nombre} ya tiene ocupado.`;
+        pre += `${porque} Lo más cercano que tengo:`;
+        d.quiere = d.hora; d.sugerencia = await otrosConHorario(doc, d.fecha, d.hora);
         delete d.hora;
       }
       if (!d.hora && d.franja === "pronto" && !ops) d.hora = libres[0];
@@ -173,10 +203,11 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
         }
         ops = (ops || libres).slice(0, MAX_HORAS);
         const intro = /:\s*$/.test(pre) ? `${pre.trim()}\n\n` : `${pre}Para *${elDia(d.fecha)}* tengo estos horarios:\n\n`;
+        const sug = d.sugerencia || ""; delete d.sugerencia;
         return ir("hora", { ...d, horas: ops }, intro + ops.map((h, i) => `*${i + 1}.* ${hora12(h)}`).join("\n") +
-          "\n\n¿Cuál prefieres? Dime el número o la hora (ej. _a las 11_). Si quieres otro día, dímelo.");
+          "\n\n¿Cuál prefieres? Dime el número o la hora (ej. _a las 11_). Si quieres otro día, dímelo." + sug);
       }
-      delete d.franja;
+      delete d.franja; delete d.quiere; delete d.quiereFecha;
       const cuando = `*${elDia(d.fecha)} a las ${hora12(d.hora)}* con ${doc.nombre}`;
 
       if (!d.nombre) {
@@ -189,6 +220,13 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
         `${doc.consultorio ? `\n📍 ${doc.consultorio}` : ""}${d.reemplaza ? "\n\n_Tu cita anterior se cancelará al confirmar esta._" : ""}\n\n¿La confirmo? Responde *sí*, o dime qué quieres cambiar (día, hora, nombre…).`);
     };
 
+    /* Otros médicos que sí tienen ese día (y hora) libre, para sugerirlos */
+    const otrosConHorario = async (doc, fecha, hora) => {
+      const otros = [];
+      for (const m of meds) if (m.id !== doc.id && estadoHorario(m, fecha, hora, await docsDe("citas", "doctorId", m.id)) === "libre") otros.push(m);
+      if (!otros.length) return "";
+      return `\n\n💡 Si necesitas justo ${hora ? "ese horario" : "ese día"}, ${otros.map(m => `*${m.nombre}*`).join(" o ")} sí ${otros.length > 1 ? "tienen" : "tiene"} lugar: escríbeme _con ${otros[0].nombre}_.`;
+    };
     const empezarAgenda = async (E, extra = {}) => {
       const d = { ...extra };
       if (E.medico) d.doctorId = E.medico.id;
@@ -204,7 +242,7 @@ export async function registrarBot(app, { envolver, enFila, enviarPush, destinoR
     /* Correcciones dentro del flujo: "mejor el jueves", "a las 5", "con el dentista" */
     const aplicar = (d, E) => {
       let cambio = false;
-      if (E.medico && E.medico.id !== d.doctorId && (E.medicoFuerte || !d.doctorId)) { d.doctorId = E.medico.id; delete d.fecha; delete d.hora; cambio = true; }
+      if (E.medico && E.medico.id !== d.doctorId && (E.medicoFuerte || !d.doctorId)) { d.doctorId = E.medico.id; if (d.quiereFecha && !E.fecha) d.fecha = d.quiereFecha; if (d.quiere && !E.hora) d.hora = d.quiere; cambio = true; }
       if (E.fecha && E.fecha !== d.fecha) { d.fecha = E.fecha; delete d.hora; cambio = true; }
       if (E.hora && E.hora !== d.hora) { d.hora = E.hora; cambio = true; }
       if (E.franja && !E.hora) { d.franja = E.franja; delete d.hora; cambio = true; }
