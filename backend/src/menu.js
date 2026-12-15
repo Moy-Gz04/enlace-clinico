@@ -22,7 +22,7 @@ export function registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q, fir
   const SECRETO = process.env.MENU_SSO_SECRET;
   const URL_MENU = (process.env.MENU_URL || "https://menu.nouve.mx").replace(/\/+$/, "");
   const apagado = (_req, res) => res.status(503).json({ error: "Menü no está conectado." });
-  if (!SECRETO || SECRETO.length < 32) { app.post("/api/menu/login", apagado); app.post("/api/menu/pase", apagado); app.post("/api/auth/menu", apagado); return; }
+  if (!SECRETO || SECRETO.length < 32) { app.post("/api/menu/login", apagado); app.post("/api/menu/pase", apagado); app.post("/api/auth/menu", apagado); app.get("/api/menu/admins", apagado); return; }
 
   const HASH_FALSO = bcrypt.hashSync("no-existe-" + randomBytes(8).toString("hex"), 12);
   const fallos = new Map();
@@ -55,6 +55,14 @@ export function registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q, fir
     const pase = `${b64(cuerpo)}.${b64(createHmac("sha256", SECRETO).update(cuerpo).digest())}`;
     await bitacora(u.usuario, "Pasó a Menü");
     res.json({ url: `${URL_MENU}/admin/sso`, pase });
+  }));
+
+  // Perfiles de los administradores (banner, foto, descripción, insignias) para verlos en Menü.
+  app.get("/api/menu/admins", limite, envolver(async (req, res) => {
+    if (!igual(req.get("x-menu-token") || "", SECRETO)) return res.status(401).json({ error: "No autorizado" });
+    const r = await q(`SELECT id,usuario,nombre,bio,foto,banner,insignias,ultimo_acceso,creado FROM usuarios WHERE rol='admin' AND activo ORDER BY creado`);
+    res.set("Cache-Control", "no-store");
+    res.json({ admins: r.rows.map(u => ({ id: u.id, usuario: u.usuario, nombre: u.nombre, bio: u.bio || "", foto: u.foto || null, banner: u.banner || null, insignias: u.insignias || [], ultimoAcceso: u.ultimo_acceso, creado: u.creado })) });
   }));
 
   const usados = new Map();
