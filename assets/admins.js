@@ -12,6 +12,12 @@
     return `${t.toDateString() === new Date().toDateString() ? "Hoy" : fecha(v)}, ${h}`;
   };
   const av = (a, clase) => `<span class="${clase}"><span class="adm-av-in">${a.foto ? `<img src="${esc(a.foto)}" alt="">` : `<b>${esc(iniciales(nombreDe(a)))}</b>`}</span></span>`;
+  /* insignias (se asignan en la base, columna usuarios.insignias) */
+  const INSIGNIAS = {
+    desarrollador: { t: "Desarrollador", i: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>' },
+    vendedor: { t: "Vendedor", i: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>' },
+  };
+  const insignias = (a, chica) => (a.insignias || []).filter(k => INSIGNIAS[k]).map(k => `<span class="adm-ins ${k}${chica ? " chica" : ""}" title="${INSIGNIAS[k].t}">${svg(INSIGNIAS[k].i)}${INSIGNIAS[k].t}</span>`).join("");
   const banner = (a, clase) => `<div class="${clase}">${a.banner ? `<img src="${esc(a.banner)}" alt="">` : ""}</div>`;
 
   async function cargar(silencioso) {
@@ -32,6 +38,7 @@
           ${banner(a, "adm-card-ban")}
           ${av(a, "adm-av adm-av-s")}
           <b>${esc(nombreDe(a))}</b><small>@${esc(a.usuario)}</small>
+          ${(a.insignias || []).length ? `<span class="adm-ins-fila">${insignias(a, true)}</span>` : ""}
           ${a.id === yoId() ? `<span class="adm-tu">Tú · ver mi perfil</span>` : `<span class="adm-ver">Ver perfil</span>`}
         </button>`).join("")}</div></div></div>`);
     $("#ov").querySelectorAll("[data-adm]").forEach(b => b.addEventListener("click", () => abrirPerfil(b.dataset.adm)));
@@ -69,7 +76,7 @@
       <div class="adm-cab">
         <div class="adm-fila">${av(a, "adm-av adm-av-l")}
           <div class="adm-nombre"><h2 id="admPN">${esc(nombreDe(a))}</h2><small>@${esc(a.usuario)}</small></div></div>
-        <span class="adm-rol">${ICON.verificar}Administrador del sistema${mio ? " · Tú" : ""}</span>
+        <div class="adm-ins-fila izq"><span class="adm-rol">${ICON.verificar}Administrador del sistema${mio ? " · Tú" : ""}</span>${insignias(a)}</div>
         ${cuerpo}
       </div></div>`, { fijo: editando });
     const ov = $("#ov");

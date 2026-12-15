@@ -261,9 +261,9 @@ app.put("/api/usuarios/:id", auth, soloAdmin, envolver(async (req, res) => {
 }));
 
 /* ---------------- administradores del sistema: perfil con foto y banner ---------------- */
-const perfilAdmin = u => ({ id: u.id, usuario: u.usuario, nombre: u.nombre, bio: u.bio || "", foto: u.foto || null, banner: u.banner || null, ultimoAcceso: u.ultimo_acceso, creado: u.creado });
+const perfilAdmin = u => ({ id: u.id, usuario: u.usuario, nombre: u.nombre, bio: u.bio || "", foto: u.foto || null, banner: u.banner || null, insignias: u.insignias || [], ultimoAcceso: u.ultimo_acceso, creado: u.creado });
 app.get("/api/admins", auth, soloAdmin, envolver(async (req, res) => {
-  const r = await q(`SELECT id,usuario,nombre,bio,foto,banner,ultimo_acceso,creado FROM usuarios WHERE rol='admin' AND activo ORDER BY creado`);
+  const r = await q(`SELECT id,usuario,nombre,bio,foto,banner,insignias,ultimo_acceso,creado FROM usuarios WHERE rol='admin' AND activo ORDER BY creado`);
   res.json({ admins: r.rows.map(perfilAdmin) });
 }));
 const IMG_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;

@@ -126,3 +126,16 @@
 .adm-engrane.abierto .adm-barra-in button:nth-child(5){transition-delay:0s,0s,.42s,.42s}
 @media (max-width:560px){ .adm-barra-in button{padding:6px 2px;font-size:10.5px} .adm-barra-in button span{white-space:normal} }
 @media (prefers-reduced-motion:reduce){ .adm-engrane::before,.adm-barra,.adm-barra-in button,.adm-eng-btn svg{transition:none!important} }
+
+/* insignias: Desarrollador y Vendedor, junto a "Administrador del sistema" */
+.adm-ins-fila{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px}
+.adm-ins-fila.izq{justify-content:flex-start;margin-top:0}
+.adm-ins-fila .adm-rol{align-self:auto}
+.adm-ins{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid transparent}
+.adm-ins svg{width:14px;height:14px}
+.adm-ins.chica{padding:3px 9px;font-size:11px;gap:4px}
+.adm-ins.chica svg{width:12px;height:12px}
+.adm-ins.desarrollador{background:#EEE8FF;color:#5B35D5;border-color:#DCD1FF}
+.adm-ins.vendedor{background:#FFF3DC;color:#A15C00;border-color:#FBE2B0}
+[data-theme="dark"] .adm-ins.desarrollador{background:rgba(139,92,246,.16);color:#C4B5FD;border-color:rgba(139,92,246,.3)}
+[data-theme="dark"] .adm-ins.vendedor{background:rgba(245,158,11,.14);color:#FCD34D;border-color:rgba(245,158,11,.28)}

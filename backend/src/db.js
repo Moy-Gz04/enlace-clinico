@@ -55,6 +55,7 @@ export async function crearEsquema() {
     ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto TEXT;
     ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS banner TEXT;
     ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS bio TEXT;
+    ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS insignias TEXT[] NOT NULL DEFAULT '{}';
   `);
 }
 
