@@ -38,12 +38,46 @@
       const [{ url, pase: t }] = await Promise.all([pase, new Promise(ok => setTimeout(ok, matchMedia("(prefers-reduced-motion: reduce)").matches ? 150 : 900))]);
       const f = document.createElement("form"); f.method = "post"; f.action = url;
       const i = document.createElement("input"); i.type = "hidden"; i.name = "pase"; i.value = t; f.appendChild(i);
-      document.body.appendChild(f); f.submit();
+      // En nouve.mx Menü se abre DENTRO de Assistant (marco a pantalla completa): en el celular no sale de la app.
+      if (/\.nouve\.mx$/.test(location.hostname)) abrirMarco(f, capa, new URL(url).origin);
+      else { document.body.appendChild(f); f.submit(); }
     } catch (e) {
       capa.classList.remove("abierta"); setTimeout(() => capa.remove(), 500); yendo = false;
       toast(e.message || "No se pudo abrir Menü.");
     }
   }
+  /* ---- Menü dentro de Assistant ---- */
+  let marco = null, origenMenu = "";
+  function abrirMarco(form, capa, origen) {
+    origenMenu = origen;
+    marco = document.createElement("iframe");
+    marco.name = "menuMarco"; marco.className = "menu-marco"; marco.title = "Menü";
+    document.body.appendChild(marco);
+    form.target = "menuMarco"; document.body.appendChild(form); form.submit(); form.remove();
+    document.documentElement.classList.add("con-menu");
+    try { history.pushState({ menuMarco: 1 }, ""); } catch {}
+    // la cortina de Assistant se quita cuando Menü avisa que ya está listo (su propia cortina sigue y se desvanece)
+    const quitar = () => { capa.remove(); yendo = false; };
+    capa._quitar = quitar; marco._capa = capa;
+    setTimeout(() => { if (capa.isConnected) quitar(); }, 10000);
+  }
+  function cerrarMarco(desdeHistorial) {
+    if (!marco) return;
+    const c = llegada();
+    setTimeout(() => {
+      marco?.remove(); marco = null; document.documentElement.classList.remove("con-menu");
+      try { if (!desdeHistorial && history.state?.menuMarco) history.back(); } catch {}
+      c.cerrar();
+    }, 80);
+  }
+  addEventListener("message", e => {
+    if (!marco || e.origin !== origenMenu || e.source !== marco.contentWindow) return;
+    const tipo = e.data && e.data.tipo;
+    if (tipo === "menu:listo") marco._capa?._quitar?.();
+    else if (tipo === "menu:volver" || tipo === "menu:salir") cerrarMarco(false);
+  });
+  addEventListener("popstate", () => { if (marco) cerrarMarco(true); });
+
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-ir-menu]"); if (!b || !S.usuario || !esAdmin()) return;
     e.preventDefault(); irAMenu(b);
