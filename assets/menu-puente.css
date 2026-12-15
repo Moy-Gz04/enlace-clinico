@@ -20,5 +20,5 @@
 .mp-asst{width:min(240px,60vw);height:auto;filter:drop-shadow(0 0 16px rgba(47,184,148,.45))}
 @media(prefers-reduced-motion:reduce){.menu-puente.saliendo{transform:none}}
 /* Menü dentro de Assistant (no sale de la app en el celular) */
-.menu-marco{position:fixed;inset:0;width:100%;height:100%;height:100dvh;border:0;z-index:2147482000;background:#07090C}
-html.con-menu,html.con-menu body{overflow:hidden}
+.menu-marco{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;border:0;z-index:2147482000;background:#07090C}
+html.con-menu,html.con-menu body{overflow:hidden;overscroll-behavior:none;height:100%}
