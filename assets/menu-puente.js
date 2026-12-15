@@ -10,7 +10,7 @@
     l.href = "https://fonts.googleapis.com/css2?family=Fredoka:wght@700&display=swap"; document.head.appendChild(l);
   };
   function ponerBotones() {
-    if (!S.usuario || !esAdmin()) return;
+    try { if (!S.usuario || !esAdmin()) return; } catch { return; }   // app.js aún no carga
     cargarFuente();
     const tira = document.querySelector(".account-strip");
     if (tira && !tira.querySelector("[data-ir-menu]")) {
@@ -48,6 +48,19 @@
     const b = e.target.closest("[data-ir-menu]"); if (!b || !S.usuario || !esAdmin()) return;
     e.preventDefault(); irAMenu(b);
   });
+  /* Llegada desde Menü: cortina con la marca de Assistant que ya cubre todo y se desvanece
+     cuando la app está lista (la usa el arranque de app.js). */
+  function llegada() {
+    const c = document.createElement("div");
+    c.className = "menu-puente asst-puente abierta llegada"; c.setAttribute("role", "status");
+    c.innerHTML = '<img class="mp-asst" src="assets/logo-blanco.png" alt="Assistant"><p class="mp-txt">Regresando a Assistant…</p>';
+    (document.body || document.documentElement).appendChild(c);
+    return {
+      saludar(n) { if (n) c.querySelector(".mp-txt").textContent = "Hola, " + n; },
+      cerrar() { setTimeout(() => { c.classList.add("saliendo"); setTimeout(() => c.remove(), 750); }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 150 : 600); },
+    };
+  }
+  window.MenuPuente = { llegada };
   // si el navegador regresa con "Atrás" desde Menü, quitar la cortina
   addEventListener("pageshow", e => { if (e.persisted) { document.querySelectorAll(".menu-puente").forEach(c => c.remove()); yendo = false; } });
 })();

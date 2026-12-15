@@ -6,6 +6,9 @@
    - POST /api/menu/pase   (admin con sesión en Assistant)
        devuelve un pase firmado de 60 s y uso único para entrar a Menü sin
        volver a escribir la contraseña (botón "Ir a Menü").
+   - POST /api/auth/menu   (regreso: Menü → Assistant)
+       canjea un pase de Menü (a:"assistant", 60 s, uso único) por la sesión
+       normal de Assistant del mismo admin.
    Requiere MENU_SSO_SECRET (el mismo valor en Menü). MENU_URL opcional.
    ===================================================================== */
 import { createHmac, createHash, timingSafeEqual, randomBytes } from "node:crypto";
@@ -15,11 +18,11 @@ import rateLimit from "express-rate-limit";
 const b64 = buf => Buffer.from(buf).toString("base64url");
 const igual = (a, b) => { const x = createHash("sha256").update(String(a)).digest(), y = createHash("sha256").update(String(b)).digest(); return timingSafeEqual(x, y); };
 
-export function registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q }) {
+export function registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q, firmarToken, publico }) {
   const SECRETO = process.env.MENU_SSO_SECRET;
   const URL_MENU = (process.env.MENU_URL || "https://menu.nouve.mx").replace(/\/+$/, "");
   const apagado = (_req, res) => res.status(503).json({ error: "Menü no está conectado." });
-  if (!SECRETO || SECRETO.length < 32) { app.post("/api/menu/login", apagado); app.post("/api/menu/pase", apagado); return; }
+  if (!SECRETO || SECRETO.length < 32) { app.post("/api/menu/login", apagado); app.post("/api/menu/pase", apagado); app.post("/api/auth/menu", apagado); return; }
 
   const HASH_FALSO = bcrypt.hashSync("no-existe-" + randomBytes(8).toString("hex"), 12);
   const fallos = new Map();
@@ -48,9 +51,30 @@ export function registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q }) {
 
   app.post("/api/menu/pase", auth, soloAdmin, envolver(async (req, res) => {
     const u = (await q(`SELECT usuario,nombre FROM usuarios WHERE id=$1`, [req.u.id])).rows[0];
-    const cuerpo = JSON.stringify({ u: u.usuario, n: u.nombre || u.usuario, exp: Math.floor(Date.now() / 1000) + 60, j: randomBytes(12).toString("hex") });
+    const cuerpo = JSON.stringify({ a: "menu", u: u.usuario, n: u.nombre || u.usuario, exp: Math.floor(Date.now() / 1000) + 60, j: randomBytes(12).toString("hex") });
     const pase = `${b64(cuerpo)}.${b64(createHmac("sha256", SECRETO).update(cuerpo).digest())}`;
     await bitacora(u.usuario, "Pasó a Menü");
     res.json({ url: `${URL_MENU}/admin/sso`, pase });
+  }));
+
+  const usados = new Map();
+  app.post("/api/auth/menu", limite, envolver(async (req, res) => {
+    const malo = () => res.status(401).json({ error: "El pase de Menü no es válido o ya venció. Entra con tu usuario." });
+    const pase = String(req.body?.pase || "");
+    if (pase.length > 2048) return malo();
+    const [cuerpo, firma] = pase.split(".");
+    if (!cuerpo || !firma || !igual(firma, b64(createHmac("sha256", SECRETO).update(Buffer.from(cuerpo, "base64url")).digest()))) return malo();
+    let d; try { d = JSON.parse(Buffer.from(cuerpo, "base64url").toString("utf8")); } catch { return malo(); }
+    const ahora = Math.floor(Date.now() / 1000);
+    if (d.a !== "assistant" || typeof d.u !== "string" || typeof d.j !== "string" || !Number.isSafeInteger(d.exp) || d.exp < ahora || d.exp > ahora + 120) return malo();
+    for (const [j, exp] of usados) if (exp < ahora) usados.delete(j);
+    if (usados.has(d.j)) return malo();
+    usados.set(d.j, d.exp);
+    const u = (await q(`SELECT * FROM usuarios WHERE usuario=$1`, [d.u.toLowerCase()])).rows[0];
+    if (!u || !u.activo || u.rol !== "admin") return malo();
+    if (u.debe_cambiar) return res.status(403).json({ error: "Primero cambia tu contraseña temporal." });
+    await q(`UPDATE usuarios SET ultimo_acceso=now() WHERE id=$1`, [u.id]);
+    await bitacora(u.usuario, "Regresó desde Menü");
+    res.json({ token: firmarToken(u), usuario: publico(u) });
   }));
 }

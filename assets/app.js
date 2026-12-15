@@ -3059,7 +3059,19 @@ function enlazarAdministracion(v){
 /* ================= arranque ================= */
 (async()=>{
   if(!window.crypto?.subtle){ $("#root").innerHTML = `<div class="empty" style="padding-top:20vh"><b>Navegador no compatible</b>Abre Assistant en un navegador actualizado y con conexión segura (https).</div>`; return; }
-  if(Store.token && leerSesion()){
+  // Regreso desde Menü (botón en su admin): canjea el pase por la sesión de Assistant sin pedir contraseña.
+  const paseMenu = /^#desde-menu=([\w.-]+)$/.exec(location.hash)?.[1];
+  if(paseMenu){
+    history.replaceState(null, "", location.pathname + location.search);
+    const cortina = window.MenuPuente?.llegada();
+    try{
+      const r = await Store.api("POST","/auth/menu",{ pase: paseMenu },{ silencioso:true });
+      quitarDeAmbos(TOKEN_KEY); quitarDeAmbos(SESION_KEY);
+      Store.ponerToken(r.token); S.usuario = r.usuario; guardarSesion();
+      await Store.cargar({ silencioso:true }); arrancarApp();
+      cortina?.saludar(r.usuario.nombre); cortina?.cerrar();
+    }catch(e){ cortina?.cerrar(); Store.ponerToken(null); pintarLogin(e.message); }
+  } else if(Store.token && leerSesion()){
     try{
       $("#root").innerHTML = cargaMedica();
       const r = await Store.api("GET","/auth/yo"); S.usuario = r.usuario; guardarSesion();
