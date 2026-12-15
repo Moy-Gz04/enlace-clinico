@@ -395,6 +395,7 @@ const ICON = {
   hoy:svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   pacientes:svg('<path d="M16 21v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V21"/><circle cx="9" cy="7.5" r="3.5"/><path d="M22 21v-1.5a4 4 0 0 0-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8"/>'),
   caja:svg('<rect x="2.5" y="6" width="19" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 9.5h.01M18 15.5h.01M5 6l2-3h10l2 3"/>'),
+  usuario:svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
   editar:svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   pausa:svg('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'),
   horario:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
@@ -573,7 +574,7 @@ function arrancarApp(){
   $("#root").innerHTML = `
   <div class="app" id="app">
     <aside class="side" aria-label="Navegación">
-      ${MARCA(esAdmin()?"Administración":esRecep()?"Recepción del consultorio":"Portal del médico")}
+      <div class="side-head">${MARCA(esAdmin()?"Administración":esRecep()?"Recepción del consultorio":"Portal del médico")}${esAdmin()?`<button type="button" class="admins-btn" data-admins aria-label="Administradores del Sistema" title="Administradores del Sistema">${ICON.usuario}</button>`:""}</div>
       <nav class="nav" id="nav"></nav>
       <div class="side-foot"><div class="account-strip"><div class="userbox" id="userbox"></div><button type="button" class="utility-button account-exit" data-salir aria-label="Cerrar sesión" title="Cerrar sesión">${ICON.salir}</button></div></div>
     </aside>
@@ -601,13 +602,14 @@ function pintarNav(){
     + `<button type="button" id="tabMas" ${enResto?'aria-current="page"':""} aria-haspopup="dialog">${ICON.mas_menu}<span>Más</span></button>`;
   $("#tabMas").onclick = () => {
     capa(`<div class="modal hoja-mas" role="dialog" aria-modal="true" aria-labelledby="masT"><div class="modal-h"><h2 id="masT">Más opciones</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
-      <div class="modal-b"><div class="mas-grid">${resto.map(([k,t])=>`<button type="button" class="mas-item" data-v="${k}" ${S.vista===k?'aria-current="page"':""}>${ICON[k]}<span>${t}</span></button>`).join("")}<button type="button" class="mas-item" data-notif>${Notif.estado()==="activo"?ICON.campana_on:ICON.campana_off}<span>${Notif.estado()==="activo"?"Desactivar avisos":"Activar avisos"}</span></button><button type="button" class="mas-item salir" data-salir>${ICON.salir}<span>Cerrar sesión</span></button></div></div></div>`);
+      <div class="modal-b"><div class="mas-grid">${resto.map(([k,t])=>`<button type="button" class="mas-item" data-v="${k}" ${S.vista===k?'aria-current="page"':""}>${ICON[k]}<span>${t}</span></button>`).join("")}${esAdmin()?`<button type="button" class="mas-item" data-admins>${ICON.usuario}<span>Administradores</span></button>`:""}<button type="button" class="mas-item" data-notif>${Notif.estado()==="activo"?ICON.campana_on:ICON.campana_off}<span>${Notif.estado()==="activo"?"Desactivar avisos":"Activar avisos"}</span></button><button type="button" class="mas-item salir" data-salir>${ICON.salir}<span>Cerrar sesión</span></button></div></div></div>`);
     document.querySelectorAll("#ov [data-v]").forEach(b=>b.addEventListener("click",()=>cerrarCapa()));
     document.querySelector("#ov [data-salir]").addEventListener("click",()=>{ cerrarCapa(); pedirSalida(); });
   };
   document.querySelectorAll("[data-notif-box]").forEach(nb=>{ nb.innerHTML = botonNotif(); });
   const doc = miDoctor();
-  $("#userbox").innerHTML = `${doc?avatarDe(doc):`<span class="avatar" style="--c:#10242A">${esc(iniciales(S.usuario.nombre||S.usuario.usuario))}</span>`}<div><b>${esc(doc?.nombre||S.usuario.nombre||"Recepción")}</b><small>${esRecep()&&miConsultorio()?`Recepción · ${esc(miConsultorio().nombre)}`:`@${esc(S.usuario.usuario)}`}</small></div>`;
+  const yoAdm = esAdmin() && window.AdminsUI?.yo();
+  $("#userbox").innerHTML = `${doc?avatarDe(doc):yoAdm?.foto?`<img class="avatar foto" src="${esc(yoAdm.foto)}" alt="">`:`<span class="avatar" style="--c:#10242A">${esc(iniciales(S.usuario.nombre||S.usuario.usuario))}</span>`}<div><b>${esc(doc?.nombre||S.usuario.nombre||"Recepción")}</b><small>${esRecep()&&miConsultorio()?`Recepción · ${esc(miConsultorio().nombre)}`:`@${esc(S.usuario.usuario)}`}</small></div>`;
 }
 
 function render(){

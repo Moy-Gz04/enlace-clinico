@@ -1,0 +1,79 @@
+/* Administradores del Sistema — banner y foto al estilo Menü (portada que se desvanece + avatar con anillo) */
+:root{ --adm-anillo:conic-gradient(from 200deg,var(--accent),#7FE0C2,#0E5A8A,var(--accent)); --adm-ban:linear-gradient(135deg,#0E8A5F 0%,#17B489 45%,#0E5A8A 100%); }
+[data-theme="dark"]{ --adm-anillo:conic-gradient(from 200deg,#3B82F6,#93C5FD,#2FB894,#3B82F6); --adm-ban:linear-gradient(135deg,#1E3A8A 0%,#3B82F6 50%,#0F766E 100%); }
+
+/* botón junto al logo */
+.side-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.side-head .brand{min-width:0}
+.admins-btn{flex:none;width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.admins-btn:hover{border-color:var(--accent);color:var(--accent)}
+.admins-btn:active{transform:scale(.95)}
+.admins-btn svg{width:19px;height:19px}
+
+/* avatar con anillo */
+.adm-av{display:inline-block;border-radius:50%;padding:3px;background:var(--adm-anillo);flex:none}
+.adm-av-in{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;overflow:hidden;border:3px solid var(--surface);background:var(--surface-2,#EEF2F1)}
+.adm-av-in img{width:100%;height:100%;object-fit:cover}
+.adm-av-in b{font-family:var(--f-display);font-weight:800;color:var(--accent)}
+.adm-av-s{width:64px;height:64px}.adm-av-s b{font-size:22px}
+.adm-av-l{width:96px;height:96px}.adm-av-l b{font-size:34px}
+
+/* lista */
+.adm-modal{width:min(760px,100%)}
+.adm-modal .modal-h h2{margin-top:2px}
+.adm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.adm-card{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:0 12px 14px;border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden;cursor:pointer;transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s,border-color .18s}
+.adm-card:hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 12px 28px rgba(0,0,0,.12)}
+.adm-card-ban{align-self:stretch;margin:0 -12px;height:72px;background:var(--adm-ban);position:relative}
+.adm-card-ban img{width:100%;height:100%;object-fit:cover}
+.adm-card-ban::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,0) 30%,var(--surface))}
+.adm-card .adm-av{margin-top:-36px;position:relative;z-index:1;margin-bottom:6px}
+.adm-card b{font-family:var(--f-display);font-size:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:capitalize}
+.adm-card small{color:var(--ink-3);font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm-tu,.adm-ver{margin-top:8px;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px}
+.adm-tu{background:var(--accent);color:var(--accent-ink)}
+.adm-ver{background:var(--accent-soft);color:var(--accent)}
+
+/* perfil */
+.adm-perfil{width:min(540px,100%);overflow:hidden;padding:0}
+.adm-portada{position:relative;height:190px;background:var(--adm-ban);flex:none}
+.adm-portada img{width:100%;height:100%;object-fit:cover}
+.adm-portada::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,0) 45%,var(--surface));pointer-events:none}
+.adm-flota,.adm-ban-cam,.adm-av-cam{position:absolute;z-index:2;display:grid;place-items:center;border:0;cursor:pointer;color:#fff;background:rgba(10,14,16,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:background .15s,transform .15s}
+.adm-flota:hover,.adm-ban-cam:hover,.adm-av-cam:hover{background:rgba(10,14,16,.65)}
+.adm-flota:active,.adm-ban-cam:active,.adm-av-cam:active{transform:scale(.94)}
+.adm-flota{top:12px;right:12px;width:38px;height:38px;border-radius:50%}
+.adm-flota.izq{right:auto;left:12px}
+.adm-flota svg{width:18px;height:18px}
+.adm-ban-cam{right:12px;bottom:58px;width:38px;height:38px;border-radius:50%}
+.adm-ban-cam svg,.adm-av-cam svg{width:18px;height:18px}
+.adm-cab{position:relative;z-index:1;margin-top:-58px;padding:0 22px 22px;display:flex;flex-direction:column;gap:10px}
+.adm-fila{display:flex;align-items:flex-end;gap:14px;position:relative}
+.adm-av-cam{left:68px;top:66px;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--accent-ink);border:3px solid var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}
+.adm-av-cam:hover{background:var(--accent);filter:brightness(1.08)}
+.adm-nombre{min-width:0;padding-bottom:6px}
+.adm-nombre h2{font-family:var(--f-display);font-size:24px;font-weight:800;line-height:1.1;text-transform:capitalize;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adm-nombre small{color:var(--ink-3);font-size:13px}
+.adm-rol{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:700}
+.adm-rol svg{width:14px;height:14px}
+.adm-bio{margin:0;font-size:14px;line-height:1.5;color:var(--ink-2)}
+.adm-bio.vacio{color:var(--ink-3);font-style:italic}
+.adm-datos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.adm-datos div{padding:10px 12px;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;gap:2px}
+.adm-datos small{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.adm-datos b{font-size:14px}
+.adm-acc{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.adm-acc .btn{flex:1 1 auto}
+.adm-quitar{display:flex;gap:8px;justify-content:center}
+.adm-form{display:flex;flex-direction:column;gap:12px}
+.adm-form textarea{resize:none}
+.adm-msg{margin:0;min-height:1em;color:var(--bad);font-size:13px}
+.adm-msg:empty{display:none}
+
+@media (max-width:560px){
+  .adm-grid{grid-template-columns:1fr 1fr;gap:10px}
+  .adm-perfil{border-radius:18px 18px 0 0}
+  .adm-portada{height:150px}
+  .adm-cab{padding:0 16px 18px}
+  .adm-acc .btn{flex:1 1 100%}
+}

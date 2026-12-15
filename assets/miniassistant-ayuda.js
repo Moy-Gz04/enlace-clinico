@@ -121,6 +121,7 @@ function temas(c) {
     add({ t: 'Datos bancarios', d: 'Son los que ven los médicos para pagar su mensualidad. Están al final de Planes.', v: 'planes', sel: '#bancoEditar', hacer: async () => { await ir('planes'); clic('#bancoEditar'); } });
     add({ t: 'Editar los planes', d: 'Cambia precio, límites y lo que incluye cada plan. Es lo que ven los médicos en "Mi plan".', v: 'planes', sel: '[data-plan-edit]' });
     add({ t: 'Revisar la bitácora', d: 'Accesos, intentos fallidos y cambios importantes, con fecha y usuario.', v: 'bitacora', sel: '#view h1' });
+    add({ t: 'Mi perfil y administradores', d: 'Con el botón de usuario junto al logo ves a los Administradores del Sistema. En tu tarjeta cambias tu banner, tu foto y tu descripción.', sel: '.admins-btn|#tabMas', hacer: async () => ok(() => AdminsUI.abrir()) });
   }
   if (c.rol === 'recepcion') {
     add({ t: 'Recetas por entregar', si: () => c.recetas > 0, d: 'El médico terminó la consulta. Descarga la receta en PDF, entrégala y marca "Entregada".', v: 'hoy', sel: '.recetas' });

@@ -52,6 +52,9 @@ export async function crearEsquema() {
     );
     ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_rol_check;
     ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check CHECK (rol IN ('admin','medico','recepcion'));
+    ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto TEXT;
+    ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS banner TEXT;
+    ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS bio TEXT;
   `);
 }
 

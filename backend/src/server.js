@@ -258,6 +258,33 @@ app.put("/api/usuarios/:id", auth, soloAdmin, envolver(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/* ---------------- administradores del sistema: perfil con foto y banner ---------------- */
+const perfilAdmin = u => ({ id: u.id, usuario: u.usuario, nombre: u.nombre, bio: u.bio || "", foto: u.foto || null, banner: u.banner || null, ultimoAcceso: u.ultimo_acceso, creado: u.creado });
+app.get("/api/admins", auth, soloAdmin, envolver(async (req, res) => {
+  const r = await q(`SELECT id,usuario,nombre,bio,foto,banner,ultimo_acceso,creado FROM usuarios WHERE rol='admin' AND activo ORDER BY creado`);
+  res.json({ admins: r.rows.map(perfilAdmin) });
+}));
+const IMG_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+app.put("/api/admins/yo", auth, soloAdmin, envolver(async (req, res) => {
+  const b = req.body || {}, campos = [], vals = [req.u.id], cambios = [];
+  const poner = (col, v, etiqueta) => { vals.push(v); campos.push(`${col}=$${vals.length}`); cambios.push(etiqueta); };
+  if (b.nombre !== undefined) { const n = limpiar(b.nombre, 60); if (n.length < 3) return res.status(400).json({ error: "Escribe tu nombre (mínimo 3 letras)." }); poner("nombre", n, "nombre"); }
+  if (b.bio !== undefined) poner("bio", limpiarTexto(b.bio, 160) || null, "descripción");
+  for (const [k, max, et] of [["foto", 400_000, "foto de perfil"], ["banner", 1_500_000, "banner"]]) {
+    if (b[k] === undefined) continue;
+    if (b[k] === null || b[k] === "") { poner(k, null, `quitó ${et}`); continue; }
+    const v = String(b[k]);
+    if (!IMG_OK.test(v)) return res.status(400).json({ error: "La imagen no es válida. Usa JPG, PNG o WEBP." });
+    if (v.length > max) return res.status(413).json({ error: "La imagen es muy pesada." });
+    poner(k, v, et);
+  }
+  if (!campos.length) return res.status(400).json({ error: "No hay cambios." });
+  const r = (await q(`UPDATE usuarios SET ${campos.join(", ")} WHERE id=$1 AND rol='admin' RETURNING *`, vals)).rows[0];
+  if (!r) return res.status(404).json({ error: "Cuenta no encontrada." });
+  await bitacora(req.u.usuario, "Perfil actualizado", cambios.join(", "));
+  res.json({ admin: perfilAdmin(r), usuario: publico(r) });
+}));
+
 /* ---------------- verificación de tickets ---------------- */
 app.post("/api/verificar", auth, envolver(async (req, res) => {
   const t = String(req.body?.codigo || "").trim().slice(0, 800);
