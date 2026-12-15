@@ -455,7 +455,11 @@ function switchTema(compacto=false){
     <span class="ts-ico luna" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></span>
     <span class="ts-perilla" aria-hidden="true"></span></button>`;
 }
-document.addEventListener("click", e=>{ if(e.target.closest(".tema-switch")) aplicarTema(temaActual()==="dark" ? "light" : "dark"); });
+// Tocar el ícono ya activo no cambia nada: el lado del sol pone claro y el de la luna oscuro; con teclado alterna.
+document.addEventListener("click", e=>{ const b=e.target.closest(".tema-switch"); if(!b) return;
+  let t = temaActual()==="dark" ? "light" : "dark";
+  if(e.detail>0 && !b.classList.contains("utility-theme")){ const r=b.getBoundingClientRect(); t = (e.clientX - r.left) < r.width/2 ? "light" : "dark"; }
+  if(t!==temaActual()) aplicarTema(t); });
 
 function marcoAcceso(contenido){
   const anio = new Date().getFullYear();
