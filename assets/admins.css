@@ -146,3 +146,9 @@
 .adm-ins-icos i svg{width:14px;height:14px}
 .adm-ins-icos i.desarrollador{color:#C4B5FD}
 .adm-ins-icos i.vendedor{color:#FCD34D}
+
+/* celular: el botón de Equipo va arriba a la izquierda (el menú lateral está oculto) */
+.admins-movil{display:none}
+@media (max-width:820px){
+  .admins-movil{display:grid;position:fixed;z-index:40;top:max(12px,env(safe-area-inset-top,0px));left:max(14px,env(safe-area-inset-left,0px));width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--surface) 80%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 6px 18px -8px rgba(0,0,0,.35)}
+}

@@ -591,7 +591,7 @@ function arrancarApp(){
       <div class="side-foot"><div class="account-strip"><div class="userbox" id="userbox"></div><button type="button" class="utility-button account-exit" data-salir aria-label="Cerrar sesión" title="Cerrar sesión">${ICON.salir}</button></div></div>
     </aside>
     <div style="min-width:0">
-      <div class="app-tools" role="toolbar" aria-label="Preferencias"><div data-notif-box></div>${switchTema()}</div>
+      <div class="app-tools" role="toolbar" aria-label="Preferencias"><div data-notif-box></div>${switchTema()}</div>${esAdmin()?`<button type="button" class="admins-btn admins-movil" data-admins aria-label="Equipo" title="Equipo">${ICON.usuario}</button>`:""}
       <main class="main"><div class="wrap" id="view"></div></main>
     </div>
     <nav class="tabbar" id="tabbar" aria-label="Navegación"></nav>
