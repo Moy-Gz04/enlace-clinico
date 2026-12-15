@@ -50,26 +50,36 @@
       </form>` : `
       ${a.bio ? `<p class="adm-bio">${esc(a.bio)}</p>` : mio ? `<p class="adm-bio vacio">Agrega una descripción para que el equipo sepa de qué te encargas.</p>` : ""}
       <div class="adm-datos"><div><small>Último acceso</small><b>${esc(acceso(a.ultimoAcceso))}</b></div><div><small>Miembro desde</small><b>${esc(fecha(a.creado))}</b></div></div>
-      <div class="adm-acc">${mio ? `
-        <button type="button" class="btn" data-cambiar="banner">${ICON.camara}${a.banner ? "Ajustar banner" : "Agregar banner"}</button>
-        <button type="button" class="btn" data-cambiar="foto">${ICON.usuario}${a.foto ? "Ajustar foto" : "Agregar foto"}</button>
-        <button type="button" class="btn btn-primary" data-editar>${ICON.editar}Editar perfil</button>` : `
-        <button type="button" class="btn" data-volver>Ver todos</button>`}</div>
-      ${mio && (a.foto || a.banner) ? `<div class="adm-quitar">${a.foto ? `<button type="button" class="btn btn-sm" data-quitar="foto">Quitar foto</button>` : ""}${a.banner ? `<button type="button" class="btn btn-sm" data-quitar="banner">Quitar banner</button>` : ""}</div>` : ""}`;
+      ${mio ? `
+      <div class="adm-engrane" id="admEng">
+        <button type="button" class="adm-eng-btn" data-engrane aria-expanded="false" aria-controls="admBarra" aria-label="Opciones de mi perfil" title="Opciones de mi perfil">${svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')}</button>
+        <div class="adm-barra" id="admBarra" inert><div class="adm-barra-in">
+          <button type="button" data-cambiar="banner">${ICON.camara}<span>${a.banner ? "Banner" : "Agregar banner"}</span></button>
+          <button type="button" data-cambiar="foto">${ICON.usuario}<span>${a.foto ? "Foto" : "Agregar foto"}</span></button>
+          <button type="button" class="prim" data-editar>${ICON.editar}<span>Editar</span></button>
+          ${a.foto ? `<button type="button" class="peligro" data-quitar="foto">${svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}<span>Quitar foto</span></button>` : ""}
+          ${a.banner ? `<button type="button" class="peligro" data-quitar="banner">${svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>')}<span>Quitar banner</span></button>` : ""}
+        </div></div>
+      </div>` : `<div class="adm-acc"><button type="button" class="btn" data-volver>Ver todos</button></div>`}`;
     capa(`<div class="modal adm-perfil" role="dialog" aria-modal="true" aria-labelledby="admPN">
       <div class="adm-portada">${a.banner ? `<img src="${esc(a.banner)}" alt="">` : ""}
         <button type="button" class="adm-flota izq" data-volver aria-label="Volver a administradores">${svg('<path d="M15 18l-6-6 6-6"/>')}</button>
         <button type="button" class="adm-flota" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button>
-        ${mio && !editando ? `<button type="button" class="adm-ban-cam" data-cambiar="banner" aria-label="Cambiar banner">${ICON.camara}</button>` : ""}
       </div>
       <div class="adm-cab">
-        <div class="adm-fila">${av(a, "adm-av adm-av-l")}${mio && !editando ? `<button type="button" class="adm-av-cam" data-cambiar="foto" aria-label="Cambiar foto de perfil">${ICON.camara}</button>` : ""}
+        <div class="adm-fila">${av(a, "adm-av adm-av-l")}
           <div class="adm-nombre"><h2 id="admPN">${esc(nombreDe(a))}</h2><small>@${esc(a.usuario)}</small></div></div>
         <span class="adm-rol">${ICON.verificar}Administrador del sistema${mio ? " · Tú" : ""}</span>
         ${cuerpo}
       </div></div>`, { fijo: editando });
     const ov = $("#ov");
     ov.querySelectorAll("[data-volver]").forEach(b => b.addEventListener("click", abrirLista));
+    const eng = ov.querySelector("[data-engrane]");
+    eng?.addEventListener("click", () => {
+      const abierto = eng.getAttribute("aria-expanded") !== "true";
+      eng.setAttribute("aria-expanded", String(abierto)); ov.querySelector("#admEng").classList.toggle("abierto", abierto);
+      ov.querySelector("#admBarra").inert = !abierto;
+    });
     ov.querySelector("[data-editar]")?.addEventListener("click", () => abrirPerfil(id, true));
     ov.querySelector("[data-cancelar]")?.addEventListener("click", () => abrirPerfil(id));
     ov.querySelectorAll("[data-cambiar]").forEach(b => b.addEventListener("click", () => cambiar(b.dataset.cambiar, id)));
