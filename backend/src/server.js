@@ -376,7 +376,7 @@ app.get("/api/sala/:clave", limiteSala, envolver(async (req, res) => {
 
 /* ---------------- bot de WhatsApp (n8n + Evolution API) ---------------- */
 await registrarBot(app, { envolver, enFila, enviarPush, destinoRecepcion });
-registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q });
+registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q, firmarToken, publico });
 
 /* ---------------- datos de prueba ---------------- */
 
