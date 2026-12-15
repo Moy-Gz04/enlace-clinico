@@ -51,8 +51,8 @@
       ${a.bio ? `<p class="adm-bio">${esc(a.bio)}</p>` : mio ? `<p class="adm-bio vacio">Agrega una descripción para que el equipo sepa de qué te encargas.</p>` : ""}
       <div class="adm-datos"><div><small>Último acceso</small><b>${esc(acceso(a.ultimoAcceso))}</b></div><div><small>Miembro desde</small><b>${esc(fecha(a.creado))}</b></div></div>
       <div class="adm-acc">${mio ? `
-        <button type="button" class="btn" data-cambiar="banner">${ICON.camara}Cambiar banner</button>
-        <button type="button" class="btn" data-cambiar="foto">${ICON.usuario}${a.foto ? "Cambiar foto" : "Agregar foto"}</button>
+        <button type="button" class="btn" data-cambiar="banner">${ICON.camara}${a.banner ? "Ajustar banner" : "Agregar banner"}</button>
+        <button type="button" class="btn" data-cambiar="foto">${ICON.usuario}${a.foto ? "Ajustar foto" : "Agregar foto"}</button>
         <button type="button" class="btn btn-primary" data-editar>${ICON.editar}Editar perfil</button>` : `
         <button type="button" class="btn" data-volver>Ver todos</button>`}</div>
       ${mio && (a.foto || a.banner) ? `<div class="adm-quitar">${a.foto ? `<button type="button" class="btn btn-sm" data-quitar="foto">Quitar foto</button>` : ""}${a.banner ? `<button type="button" class="btn btn-sm" data-quitar="banner">Quitar banner</button>` : ""}</div>` : ""}`;
@@ -72,7 +72,7 @@
     ov.querySelectorAll("[data-volver]").forEach(b => b.addEventListener("click", abrirLista));
     ov.querySelector("[data-editar]")?.addEventListener("click", () => abrirPerfil(id, true));
     ov.querySelector("[data-cancelar]")?.addEventListener("click", () => abrirPerfil(id));
-    ov.querySelectorAll("[data-cambiar]").forEach(b => b.addEventListener("click", () => elegirImagen(b.dataset.cambiar, id)));
+    ov.querySelectorAll("[data-cambiar]").forEach(b => b.addEventListener("click", () => cambiar(b.dataset.cambiar, id)));
     ov.querySelectorAll("[data-quitar]").forEach(b => b.addEventListener("click", () => guardar({ [b.dataset.quitar]: null }, id, b.dataset.quitar === "foto" ? "Foto quitada" : "Banner quitado")));
     ov.querySelector("#admF")?.addEventListener("submit", e => {
       e.preventDefault(); const f = new FormData(e.target), n = String(f.get("nombre") || "").trim();
@@ -85,12 +85,78 @@
     const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/jpeg,image/png,image/webp";
     inp.addEventListener("change", async () => {
       const f = inp.files?.[0]; if (!f) return;
-      try {
-        const url = tipo === "foto" ? await recortarCuadrado(f, 360) : await reducirImagen(f, 1400, 520, .8);
-        await guardar({ [tipo]: url }, id, tipo === "foto" ? "Foto de perfil actualizada" : "Banner actualizado");
-      } catch (e) { toast(e.message); }
+      if (!/^image\/(png|jpe?g|webp)$/.test(f.type)) return toast("Usa una imagen JPG, PNG o WEBP.");
+      if (f.size > 12 * 1024 * 1024) return toast("La imagen pesa más de 12 MB.");
+      ajustar(URL.createObjectURL(f), tipo, id, true);
     });
     inp.click();
+  }
+  /* abre el ajuste con la imagen actual (si hay) o pide una nueva */
+  function cambiar(tipo, id) {
+    const a = lista.find(x => x.id === id);
+    if (a?.[tipo]) ajustar(a[tipo], tipo, id, false); else elegirImagen(tipo, id);
+  }
+
+  /* ---------- ajuste: arrastrar para mover, zoom con el control o la rueda ---------- */
+  const SALIDA = { foto: [400, 400], banner: [1400, 520] };
+  async function ajustar(src, tipo, id, temporal) {
+    const img = new Image(); img.src = src;
+    try { await img.decode(); } catch (e) { if (temporal) URL.revokeObjectURL(src); return toast("No se pudo abrir la imagen."); }
+    const [OW, OH] = SALIDA[tipo];
+    const ov = sobre(`<div class="modal flotante adm-ajuste" role="dialog" aria-modal="true" aria-labelledby="ajT">
+      <div class="modal-h"><h2 id="ajT">${tipo === "foto" ? "Ajustar foto de perfil" : "Ajustar banner"}</h2><button type="button" class="x" data-cerrar2 aria-label="Cerrar">${ICON.cerrar}</button></div>
+      <div class="modal-b">
+        <div class="aj-marco ${tipo}" id="ajM"><img src="${esc(src)}" alt="" draggable="false" id="ajI"><span class="aj-mascara" aria-hidden="true"></span></div>
+        <p class="aj-tip">Arrastra la imagen para acomodarla</p>
+        <div class="aj-zoom"><button type="button" class="aj-zb" data-z="-1" aria-label="Alejar">${svg('<path d="M5 12h14"/>')}</button>
+          <input type="range" id="ajZ" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+          <button type="button" class="aj-zb" data-z="1" aria-label="Acercar">${svg('<path d="M12 5v14M5 12h14"/>')}</button></div>
+      </div>
+      <div class="modal-f"><button type="button" class="btn" data-otra>${ICON.camara}Elegir otra imagen</button><button type="button" class="btn" data-centrar>Centrar</button><button type="button" class="btn btn-primary" data-listo>Guardar</button></div></div>`);
+    const M = ov.querySelector("#ajM"), I = ov.querySelector("#ajI"), Z = ov.querySelector("#ajZ");
+    let W = 0, H = 0, base = 1, z = 1, x = 0, y = 0;
+    const medir = () => { W = M.clientWidth; H = M.clientHeight; base = Math.max(W / img.width, H / img.height); };
+    const pintar = () => {
+      const s = base * z, iw = img.width * s, ih = img.height * s;
+      x = Math.min(0, Math.max(W - iw, x)); y = Math.min(0, Math.max(H - ih, y));   // la imagen siempre cubre el marco
+      I.style.width = iw + "px"; I.style.height = ih + "px"; I.style.transform = `translate(${x}px,${y}px)`;
+    };
+    const centrar = () => { const s = base * z; x = (W - img.width * s) / 2; y = (H - img.height * s) / 2; pintar(); };
+    const zoomA = (nz, cx = W / 2, cy = H / 2) => {   // zoom manteniendo fijo el punto (cx,cy)
+      nz = Math.min(4, Math.max(1, nz)); const k = nz / z;
+      x = cx - (cx - x) * k; y = cy - (cy - y) * k; z = nz; Z.value = z; pintar();
+    };
+    medir(); centrar();
+    Z.addEventListener("input", () => zoomA(+Z.value));
+    ov.querySelectorAll("[data-z]").forEach(b => b.addEventListener("click", () => zoomA(z + (+b.dataset.z) * .25)));
+    M.addEventListener("wheel", e => { e.preventDefault(); const r = M.getBoundingClientRect(); zoomA(z * (e.deltaY < 0 ? 1.08 : 1 / 1.08), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    // arrastre con uno o dos dedos (pellizco = zoom)
+    const ptrs = new Map(); let dist0 = 0, z0 = 1;
+    M.addEventListener("pointerdown", e => { M.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); M.classList.add("arrastrando"); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; dist0 = Math.hypot(a[0] - b[0], a[1] - b[1]); z0 = z; } });
+    M.addEventListener("pointermove", e => {
+      const p = ptrs.get(e.pointerId); if (!p) return;
+      if (ptrs.size === 1) { x += e.clientX - p[0]; y += e.clientY - p[1]; pintar(); }
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (ptrs.size === 2 && dist0) { const [a, b] = [...ptrs.values()], r = M.getBoundingClientRect(); zoomA(z0 * Math.hypot(a[0] - b[0], a[1] - b[1]) / dist0, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); }
+    });
+    const soltar = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) dist0 = 0; if (!ptrs.size) M.classList.remove("arrastrando"); };
+    M.addEventListener("pointerup", soltar); M.addEventListener("pointercancel", soltar);
+    M.addEventListener("keydown", e => { const d = { ArrowLeft: [8, 0], ArrowRight: [-8, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] }[e.key]; if (d) { e.preventDefault(); x += d[0]; y += d[1]; pintar(); } });
+    M.tabIndex = 0;
+    const alCambiarTam = () => { if (!M.isConnected) return window.removeEventListener("resize", alCambiarTam); const fx = W ? -x / (img.width * base * z) : 0, fy = H ? -y / (img.height * base * z) : 0; medir(); x = -fx * img.width * base * z; y = -fy * img.height * base * z; pintar(); };
+    window.addEventListener("resize", alCambiarTam);
+    const fin = () => { window.removeEventListener("resize", alCambiarTam); if (temporal) URL.revokeObjectURL(src); };
+    ov.querySelectorAll("[data-cerrar2]").forEach(b => b.addEventListener("click", fin));
+    ov.querySelector("[data-centrar]").addEventListener("click", () => { z = 1; Z.value = 1; medir(); centrar(); });
+    ov.querySelector("[data-otra]").addEventListener("click", () => { fin(); cerrarSobre(); elegirImagen(tipo, id); });
+    ov.querySelector("[data-listo]").addEventListener("click", async () => {
+      const k = OW / W, cv = document.createElement("canvas"); cv.width = OW; cv.height = OH;
+      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, OW, OH); g.imageSmoothingQuality = "high";
+      g.drawImage(img, x * k, y * k, img.width * base * z * k, img.height * base * z * k);
+      const url = cv.toDataURL("image/jpeg", tipo === "foto" ? .88 : .82);
+      fin(); cerrarSobre();
+      await guardar({ [tipo]: url }, id, tipo === "foto" ? "Foto de perfil actualizada" : "Banner actualizado");
+    });
   }
 
   async function guardar(cambios, id, aviso) {

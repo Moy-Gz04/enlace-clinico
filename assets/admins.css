@@ -77,3 +77,22 @@
   .adm-cab{padding:0 16px 18px}
   .adm-acc .btn{flex:1 1 100%}
 }
+
+/* ajuste de foto y banner */
+.adm-ajuste{width:min(560px,100%)}
+.adm-ajuste .modal-b{align-items:center;gap:12px}
+.aj-marco{position:relative;overflow:hidden;background:#111;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;flex:none;outline:0}
+.aj-marco.arrastrando{cursor:grabbing}
+.aj-marco:focus-visible{box-shadow:0 0 0 3px var(--accent)}
+.aj-marco img{position:absolute;left:0;top:0;max-width:none;pointer-events:none;will-change:transform}
+.aj-marco.foto{width:min(300px,70vw);aspect-ratio:1;border-radius:16px}
+.aj-marco.foto .aj-mascara{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.55);outline:2px solid rgba(255,255,255,.85);outline-offset:-2px;pointer-events:none}
+.aj-marco.banner{width:100%;aspect-ratio:1400/520;border-radius:14px}
+.aj-marco.banner .aj-mascara{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(0,0,0,0) 55%,rgba(0,0,0,.35));border-radius:inherit}
+.aj-tip{margin:0;font-size:12.5px;color:var(--ink-3)}
+.aj-zoom{display:flex;align-items:center;gap:10px;width:min(360px,100%)}
+.aj-zoom input{flex:1;accent-color:var(--accent)}
+.aj-zb{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.aj-zb:hover{border-color:var(--accent);color:var(--accent)}
+.aj-zb svg{width:16px;height:16px}
+@media (max-width:560px){ .adm-ajuste .modal-f .btn{flex:1 1 auto} }
