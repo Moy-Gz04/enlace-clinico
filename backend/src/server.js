@@ -19,6 +19,7 @@ import { PLAN_ADMINISTRACION } from "./seed.js";
 import { sembrar } from "./seed.js";
 import { iniciarPush, iniciarAvisos, clavePublica, enviarPush, bloqueoPorPago, hora12 } from "./avisos.js";
 import { registrarBot } from "./bot.js";
+import { registrarMenu } from "./menu.js";
 import { randHex, validarPassword, passwordTemporal, firmaTexto, igualSeguro, limpiar, limpiarTexto, firmar, aleatorio, hoy } from "./util.js";
 
 for (const k of ["DATABASE_URL", "JWT_SECRET", "TICKET_SECRET"]) {
@@ -375,6 +376,7 @@ app.get("/api/sala/:clave", limiteSala, envolver(async (req, res) => {
 
 /* ---------------- bot de WhatsApp (n8n + Evolution API) ---------------- */
 await registrarBot(app, { envolver, enFila, enviarPush, destinoRecepcion });
+registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q });
 
 /* ---------------- datos de prueba ---------------- */
 

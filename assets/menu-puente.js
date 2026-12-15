@@ -1,0 +1,53 @@
+/* Puente a Menü: botón junto al usuario (solo admins). Pide un pase de 60 s a la API,
+   cubre la pantalla con la cortina de Menü que crece desde el botón y entra a
+   menu.nouve.mx con la misma cuenta. Allá la cortina se desvanece (admin/?llegada=1). */
+(() => {
+  const ICONO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8M4.5 3v5a2.5 2.5 0 0 0 5 0V3M7 11v10"/><path d="M17 21V3c-2.2 1.2-3.5 3.6-3.5 6.5V14H17"/></svg>';
+  let fuente = false, yendo = false;
+  const cargarFuente = () => {
+    if (fuente) return; fuente = true;
+    const l = document.createElement("link"); l.rel = "stylesheet";
+    l.href = "https://fonts.googleapis.com/css2?family=Fredoka:wght@700&display=swap"; document.head.appendChild(l);
+  };
+  function ponerBotones() {
+    if (!S.usuario || !esAdmin()) return;
+    cargarFuente();
+    const tira = document.querySelector(".account-strip");
+    if (tira && !tira.querySelector("[data-ir-menu]")) {
+      tira.querySelector("[data-salir]")?.insertAdjacentHTML("beforebegin", `<button type="button" class="utility-button ir-menu" data-ir-menu aria-label="Ir a Menü" title="Ir a Menü">${ICONO}</button>`);
+    }
+    const movil = document.querySelector(".admins-movil");
+    if (movil && !document.querySelector(".ir-menu-movil")) {
+      movil.insertAdjacentHTML("afterend", `<button type="button" class="admins-btn admins-movil ir-menu-movil" data-ir-menu aria-label="Ir a Menü" title="Ir a Menü">${ICONO}</button>`);
+    }
+  }
+  new MutationObserver(ponerBotones).observe(document.body, { childList: true, subtree: true });
+
+  async function irAMenu(boton) {
+    if (yendo) return; yendo = true;
+    const r = boton.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const radio = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const capa = document.createElement("div");
+    capa.className = "menu-puente"; capa.setAttribute("role", "status"); capa.setAttribute("aria-live", "polite");
+    capa.style.setProperty("--x", x + "px"); capa.style.setProperty("--y", y + "px"); capa.style.setProperty("--r", radio + "px");
+    capa.innerHTML = '<div class="mp-logo" aria-label="Menü">Men<span>ü</span></div><p class="mp-txt">Entrando a Menü…</p>';
+    document.body.appendChild(capa);
+    const pase = Store.api("POST", "/menu/pase", {}, { silencioso: true });
+    requestAnimationFrame(() => capa.classList.add("abierta"));
+    try {
+      const [{ url, pase: t }] = await Promise.all([pase, new Promise(ok => setTimeout(ok, matchMedia("(prefers-reduced-motion: reduce)").matches ? 150 : 900))]);
+      const f = document.createElement("form"); f.method = "post"; f.action = url;
+      const i = document.createElement("input"); i.type = "hidden"; i.name = "pase"; i.value = t; f.appendChild(i);
+      document.body.appendChild(f); f.submit();
+    } catch (e) {
+      capa.classList.remove("abierta"); setTimeout(() => capa.remove(), 500); yendo = false;
+      toast(e.message || "No se pudo abrir Menü.");
+    }
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-ir-menu]"); if (!b || !S.usuario || !esAdmin()) return;
+    e.preventDefault(); irAMenu(b);
+  });
+  // si el navegador regresa con "Atrás" desde Menü, quitar la cortina
+  addEventListener("pageshow", e => { if (e.persisted) { document.querySelectorAll(".menu-puente").forEach(c => c.remove()); yendo = false; } });
+})();
