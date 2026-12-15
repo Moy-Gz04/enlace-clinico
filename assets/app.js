@@ -160,10 +160,16 @@ const Cargando = (() => {
   };
 })();
 const TOKEN_KEY = "enlace-clinico:token";
+/* "Recuérdame": la sesión y el token se guardan en localStorage (sobreviven al cerrar el navegador, 30 días);
+   sin él, en sessionStorage (se borran al cerrar la pestaña). */
+const RECORDAR_KEY = "enlace-clinico:recordar", USUARIO_KEY = "enlace-clinico:usuario";
+const recordando = () => { try{ return localStorage.getItem(RECORDAR_KEY)==="1"; }catch(e){ return false; } };
+const almSesion = () => recordando() ? localStorage : sessionStorage;
+const quitarDeAmbos = k => { try{ sessionStorage.removeItem(k); localStorage.removeItem(k); }catch(e){} };
 const Store = (() => {
   const COLS = ["pagos","doctores","pacientes","citas","planes","solicitudes","mensajes","cobros"];
   let datos = null, base = {}, token = null, version = "", cola = Promise.resolve(true), sincronizando = false;
-  try{ token = sessionStorage.getItem(TOKEN_KEY); }catch(e){}
+  try{ token = almSesion().getItem(TOKEN_KEY); }catch(e){}
   /* Al recargar se actualiza cada registro en su mismo objeto: una ventana abierta sigue apuntando
      a la cita real y lo que guarde no se pierde. */
   const fusionar = (j) => { if(!datos) return j;
@@ -180,9 +186,9 @@ const Store = (() => {
       r = await fetch(`${API}/api${ruta}`, { method:metodo, headers:{ ...(cuerpo!==undefined?{"Content-Type":"application/json"}:{}), ...(token?{Authorization:`Bearer ${token}`}:{}) }, body: cuerpo!==undefined ? JSON.stringify(cuerpo) : undefined });
     }catch(e){ if(!opc.silencioso) Cargando.fin(); const er = new Error("No hay conexión con el servidor. Revisa tu internet."); er.red = true; throw er; }
     let j = {}; try{ j = await r.json(); }catch(e){}
-    { const nt = r.headers.get("X-Token"); if(nt && token){ token = nt; try{ sessionStorage.setItem(TOKEN_KEY, nt); }catch(e){} } }
+    { const nt = r.headers.get("X-Token"); if(nt && token){ token = nt; try{ almSesion().setItem(TOKEN_KEY, nt); }catch(e){} } }
     if(!opc.silencioso) Cargando.fin();
-    if(r.status===401 && token && !ruta.startsWith("/auth/login")){ token=null; try{ sessionStorage.removeItem(TOKEN_KEY); }catch(e){} if(typeof cerrarSesion==="function" && S.usuario) setTimeout(()=>cerrarSesion("expirada", j.codigo==="bloqueo" ? j.error : ""),0); }
+    if(r.status===401 && token && !ruta.startsWith("/auth/login")){ token=null; quitarDeAmbos(TOKEN_KEY); if(typeof cerrarSesion==="function" && S.usuario) setTimeout(()=>cerrarSesion("expirada", j.codigo==="bloqueo" ? j.error : ""),0); }
     if(!r.ok){ const er = new Error(j.error || "El servidor no respondió como se esperaba."); er.status = r.status; er.datos = j; throw er; }
     return j;
   }
@@ -218,7 +224,7 @@ const Store = (() => {
     api,
     get d(){ return datos; },
     get token(){ return token; },
-    ponerToken(t){ token = t; try{ t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY); }catch(e){} },
+    ponerToken(t){ token = t; if(!t) return quitarDeAmbos(TOKEN_KEY); try{ almSesion().setItem(TOKEN_KEY, t); }catch(e){} },
     async cargar(opc={}){ const j = await api("GET","/estado",undefined,opc); datos = fusionar(j); version = j.version; migrar(); foto(); return datos; },
     /* manda al servidor lo que cambió; devuelve una promesa con true/false */
     guardar(){ cola = cola.then(sincronizar, sincronizar); return cola; },
@@ -268,12 +274,12 @@ function exigir(rol, doctorId){
   if(rol==="medico" && !esAdmin() && S.usuario.doctorId!==doctorId) throw new Error("Esta cita no pertenece a tu consultorio.");
 }
 /* la secretaria atiende la recepción todo el día: su sesión aguanta 2 h sin uso; los demás, 20 min */
-const inactividadMs = () => esRecep() ? 2*60*60*1000 : INACTIVIDAD_MS;
-function guardarSesion(){ try{ sessionStorage.setItem(SESION_KEY, JSON.stringify({exp:Date.now()+inactividadMs()})); }catch(e){} }
-function leerSesion(){ try{ const s = JSON.parse(sessionStorage.getItem(SESION_KEY)||"null"); if(!s || s.exp<Date.now()) return null; return s; }catch(e){ return null; } }
+const inactividadMs = () => recordando() ? 30*24*60*60*1000 : esRecep() ? 2*60*60*1000 : INACTIVIDAD_MS;
+function guardarSesion(){ try{ almSesion().setItem(SESION_KEY, JSON.stringify({exp:Date.now()+inactividadMs()})); }catch(e){} }
+function leerSesion(){ try{ const s = JSON.parse(almSesion().getItem(SESION_KEY)||"null"); if(!s || s.exp<Date.now()) return null; return s; }catch(e){ return null; } }
 function cerrarSesion(motivo, texto){
   if(S.usuario && motivo!=="expirada"){ bitacora("Cierre de sesión", motivo||""); Notif.baja(); }
-  S.usuario=null; Store.ponerToken(null); Store.limpiar(); try{ sessionStorage.removeItem(SESION_KEY); }catch(e){}
+  S.usuario=null; Store.ponerToken(null); Store.limpiar(); quitarDeAmbos(SESION_KEY);
   document.querySelectorAll(".toast").forEach(t=>t.remove());
   cerrarCapa(); pintarLogin(texto || (motivo==="inactividad" ? "Tu sesión se cerró por inactividad." : motivo==="expirada" ? "Tu sesión terminó. Vuelve a entrar." : ""));
 }
@@ -508,12 +514,15 @@ function pintarLogin(aviso=""){
         <div class="err" id="lErr" role="alert" hidden></div>
         <label class="field" for="lUser"><span>Usuario</span><input class="input" id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
         <label class="field" for="lPass"><span>Contraseña</span><span class="pw"><input class="input" id="lPass" name="password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" id="lVer" aria-label="Mostrar contraseña">Mostrar</button></span></label>
+        <button type="button" class="recordar" id="lRec" aria-pressed="${recordando()}"><span class="rec-sw" aria-hidden="true"><i></i></span><span>Recuérdame</span></button>
         <button type="submit" class="btn btn-primary acc-entrar" id="lGo">Entrar</button>
         <p class="acc-ayuda-movil">¿Problemas para entrar? <span class="num">${EMPRESA.telefono}</span></p>
       </form>`);
   ojitos($("#root"));
   $("#fLogin").addEventListener("submit", entrar);
-  $("#lUser").focus();
+  $("#lRec").addEventListener("click", e=>{ const b=e.currentTarget; b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed")!=="true")); });
+  let guardado=""; try{ guardado = recordando() ? localStorage.getItem(USUARIO_KEY)||"" : ""; }catch(e){}
+  if(guardado){ $("#lUser").value = guardado; $("#lPass").focus(); } else $("#lUser").focus();
 }
 async function entrar(ev){
   ev.preventDefault();
@@ -522,7 +531,10 @@ async function entrar(ev){
   if(!usuario || !pass) return fallo("Escribe tu usuario y contraseña.");
   btn.disabled=true;
   try{
-    const r = await Store.api("POST","/auth/login",{ usuario, password:pass },{texto:"Verificando tus datos…"});
+    const recordar = $("#lRec")?.getAttribute("aria-pressed")==="true";
+    const r = await Store.api("POST","/auth/login",{ usuario, password:pass, recordar },{texto:"Verificando tus datos…"});
+    quitarDeAmbos(TOKEN_KEY); quitarDeAmbos(SESION_KEY);
+    try{ if(recordar){ localStorage.setItem(RECORDAR_KEY,"1"); localStorage.setItem(USUARIO_KEY, usuario); } else { localStorage.removeItem(RECORDAR_KEY); localStorage.removeItem(USUARIO_KEY); } }catch(e){}
     Store.ponerToken(r.token); S.usuario = r.usuario; guardarSesion();
     if(r.usuario.debeCambiar){ pintarCambio(true); return enlazarCambio(); }
     await Store.cargar({texto:"Cargando tu agenda…"}); arrancarApp();

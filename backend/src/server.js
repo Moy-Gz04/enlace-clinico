@@ -42,7 +42,8 @@ const envolver = fn => (req, res) => fn(req, res).catch(e => {
   console.error(e); res.status(500).json({ error: "Ocurrió un error en el servidor. Intenta de nuevo." });
 });
 const publico = u => ({ id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, nombre: u.nombre, debeCambiar: u.debe_cambiar });
-const firmarToken = u => jwt.sign({ sub: u.id, v: u.sesion_ver }, process.env.JWT_SECRET, { expiresIn: "8h" });
+/* "Recuérdame": la sesión aguanta 30 días (claim r); sin él, 8 h */
+const firmarToken = (u, recordar = false) => jwt.sign({ sub: u.id, v: u.sesion_ver, ...(recordar ? { r: 1 } : {}) }, process.env.JWT_SECRET, { expiresIn: recordar ? "30d" : "8h" });
 
 /* ¿El consultorio sigue con acceso? (pausa, pago vencido, plan sin secretaria). Se revisa en cada
    petición, no solo al entrar; el resultado se guarda 1 minuto y se borra cuando cambia un médico. */
@@ -67,8 +68,8 @@ async function auth(req, res, next) {
     const motivo = await bloqueoConsultorio(u);
     if (motivo) return res.status(401).json({ error: motivo, codigo: "bloqueo" });
     // sesión deslizante: mientras se use, el token se renueva cada hora (la inactividad la controla la app)
-    if (Date.now() / 1000 - (p.iat || 0) > 3600) res.set("X-Token", firmarToken(u));
-    req.u = { id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, debeCambiar: u.debe_cambiar };
+    if (Date.now() / 1000 - (p.iat || 0) > 3600) res.set("X-Token", firmarToken(u, !!p.r));
+    req.u = { id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, debeCambiar: u.debe_cambiar, recordar: !!p.r };
     // con contraseña temporal solo se permite cambiarla
     if (u.debe_cambiar && !req.originalUrl.startsWith("/api/auth/")) return res.status(403).json({ error: "Primero cambia tu contraseña temporal." });
     next();
@@ -119,8 +120,9 @@ app.post("/api/auth/login", limiteLogin, envolver(async (req, res) => {
     }
   }
   await q(`UPDATE usuarios SET intentos=0, bloqueo_hasta=NULL, ultimo_acceso=now() WHERE id=$1`, [u.id]);
-  await bitacora(u.usuario, "Inicio de sesión");
-  res.json({ token: firmarToken(u), usuario: publico(u) });
+  const recordar = req.body?.recordar === true;
+  await bitacora(u.usuario, "Inicio de sesión", recordar ? "Recuérdame (30 días)" : "");
+  res.json({ token: firmarToken(u, recordar), usuario: publico(u) });
 }));
 app.get("/api/auth/yo", auth, envolver(async (req, res) => {
   const u = (await q(`SELECT * FROM usuarios WHERE id=$1`, [req.u.id])).rows[0];
@@ -134,7 +136,7 @@ app.post("/api/auth/password", auth, envolver(async (req, res) => {
   if (await bcrypt.compare(nueva, u.hash)) return res.status(400).json({ error: "La nueva contraseña debe ser distinta a la anterior." });
   const r = (await q(`UPDATE usuarios SET hash=$2, debe_cambiar=FALSE, sesion_ver=sesion_ver+1 WHERE id=$1 RETURNING *`, [u.id, await bcrypt.hash(nueva, 12)])).rows[0];
   await bitacora(u.usuario, "Cambio de contraseña");
-  res.json({ token: firmarToken(r), usuario: publico(r) });   // las demás sesiones quedan cerradas
+  res.json({ token: firmarToken(r, req.u.recordar), usuario: publico(r) });   // las demás sesiones quedan cerradas
 }));
 
 /* ---------------- estado: todo lo que el usuario puede ver ---------------- */

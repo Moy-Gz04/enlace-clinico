@@ -288,3 +288,12 @@ body:has(.acceso){overflow:hidden!important}
   background:linear-gradient(180deg,rgba(255,255,255,.10),transparent 55%),var(--accent-soft);
   box-shadow:inset 0 1px 0 var(--side-filo),inset 0 0 0 1px color-mix(in srgb,var(--accent) 22%,transparent),0 6px 18px -8px color-mix(in srgb,var(--accent) 55%,transparent)}
 .side-foot{border-top-color:transparent;border-image:linear-gradient(90deg,transparent,var(--line) 20%,var(--side-filo) 50%,var(--line) 80%,transparent) 1}
+
+/* Recuérdame: interruptor tipo botón en el inicio de sesión */
+.recordar{align-self:flex-start;display:inline-flex;align-items:center;gap:10px;padding:6px 12px 6px 6px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);font-weight:600;font-size:14px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.recordar:hover{border-color:var(--accent)}
+.rec-sw{position:relative;width:36px;height:22px;border-radius:999px;background:var(--line);transition:background .2s;flex:none}
+.rec-sw i{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.recordar[aria-pressed="true"]{color:var(--ink);border-color:var(--accent);background:var(--accent-soft)}
+.recordar[aria-pressed="true"] .rec-sw{background:var(--accent)}
+.recordar[aria-pressed="true"] .rec-sw i{transform:translateX(14px)}
