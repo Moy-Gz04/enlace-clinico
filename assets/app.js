@@ -1448,9 +1448,9 @@ function pedirSalida(){
       <span class="salida-ico" aria-hidden="true">${ICON.salir}</span>
       <h2 id="slT">¿Cerrar sesión?</h2>
       <p id="slD">Tendrás que volver a escribir tu usuario y contraseña para entrar.</p>
-      <div class="salida-cuenta">${doc?avatarDe(doc):`<span class="avatar" style="--c:#10242A">${esc(iniciales(nombre||S.usuario?.usuario))}</span>`}<span><b>${esc(nombre)}</b><small>@${esc(S.usuario?.usuario||"")}</small></span></div>
+      <div class="salida-cuenta">${doc?avatarDe(doc):esAdmin()&&window.AdminsUI?.yo()?.foto?`<img class="avatar foto" src="${esc(AdminsUI.yo().foto)}" alt="">`:`<span class="avatar" style="--c:#10242A">${esc(iniciales(nombre||S.usuario?.usuario))}</span>`}<span><b>${esc(nombre)}</b><small>@${esc(S.usuario?.usuario||"")}</small></span></div>
     </div>
-    <div class="salida-f"><button type="button" class="btn btn-danger" id="slOk">${ICON.salir}Cerrar sesión</button><button type="button" class="btn" data-cerrar>Cancelar</button></div>
+    <div class="salida-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="button" class="btn btn-danger" id="slOk">${ICON.salir}Cerrar sesión</button></div>
   </div>`);
   $("#slOk").addEventListener("click",()=>{ cerrarCapa(); cerrarSesion(); });
 }
