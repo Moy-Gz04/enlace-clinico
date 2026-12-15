@@ -139,3 +139,10 @@
 .adm-ins.vendedor{background:#FFF3DC;color:#A15C00;border-color:#FBE2B0}
 [data-theme="dark"] .adm-ins.desarrollador{background:rgba(139,92,246,.16);color:#C4B5FD;border-color:rgba(139,92,246,.3)}
 [data-theme="dark"] .adm-ins.vendedor{background:rgba(245,158,11,.14);color:#FCD34D;border-color:rgba(245,158,11,.28)}
+
+/* íconos de insignias en la tarjeta del equipo (arriba a la izquierda) */
+.adm-ins-icos{position:absolute;top:10px;left:10px;z-index:2;display:flex;gap:5px}
+.adm-ins-icos i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(10,14,16,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.16)}
+.adm-ins-icos i svg{width:14px;height:14px}
+.adm-ins-icos i.desarrollador{color:#C4B5FD}
+.adm-ins-icos i.vendedor{color:#FCD34D}

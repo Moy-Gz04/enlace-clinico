@@ -18,6 +18,8 @@
     vendedor: { t: "Vendedor", i: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>' },
   };
   const insignias = (a, chica) => (a.insignias || []).filter(k => INSIGNIAS[k]).map(k => `<span class="adm-ins ${k}${chica ? " chica" : ""}" title="${INSIGNIAS[k].t}">${svg(INSIGNIAS[k].i)}${INSIGNIAS[k].t}</span>`).join("");
+  // en la tarjeta de la lista solo van los íconos, arriba a la izquierda; en el perfil se ven completas
+  const icoInsignias = a => { const ks = (a.insignias || []).filter(k => INSIGNIAS[k]); return ks.length ? `<span class="adm-ins-icos" aria-label="${ks.map(k => INSIGNIAS[k].t).join(", ")}">${ks.map(k => `<i class="${k}" title="${INSIGNIAS[k].t}">${svg(INSIGNIAS[k].i)}</i>`).join("")}</span>` : ""; };
   const banner = (a, clase) => `<div class="${clase}">${a.banner ? `<img src="${esc(a.banner)}" alt="">` : ""}</div>`;
 
   async function cargar(silencioso) {
@@ -32,13 +34,12 @@
     try { await cargar(); } catch (e) { return toast(e.message); }
     const orden = [...lista].sort((a, b) => (b.id === yoId()) - (a.id === yoId()));
     capa(`<div class="modal adm-modal" role="dialog" aria-modal="true" aria-labelledby="admT">
-      <div class="modal-h"><div><span class="eyebrow">Equipo</span><h2 id="admT">Administradores del Sistema</h2></div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+      <div class="modal-h"><h2 id="admT">Equipo</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
       <div class="modal-b"><div class="adm-grid">${orden.map(a => `
         <button type="button" class="adm-card" data-adm="${esc(a.id)}">
-          ${banner(a, "adm-card-ban")}
+          ${banner(a, "adm-card-ban")}${icoInsignias(a)}
           ${av(a, "adm-av adm-av-s")}
           <b>${esc(nombreDe(a))}</b><small>@${esc(a.usuario)}</small>
-          ${(a.insignias || []).length ? `<span class="adm-ins-fila">${insignias(a, true)}</span>` : ""}
           ${a.id === yoId() ? `<span class="adm-tu">Tú · ver mi perfil</span>` : `<span class="adm-ver">Ver perfil</span>`}
         </button>`).join("")}</div></div></div>`);
     $("#ov").querySelectorAll("[data-adm]").forEach(b => b.addEventListener("click", () => abrirPerfil(b.dataset.adm)));
