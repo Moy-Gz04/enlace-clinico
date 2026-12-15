@@ -668,25 +668,37 @@ function vistaPanel(){
   const avisos = d().citas.filter(c=>c.avisoPendiente).sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora));
   const recetas = d().citas.filter(c=>c.recetaPendiente).sort((a,b)=>(b.consulta?.fecha||"").localeCompare(a.consulta?.fecha||""));
   return `
+  <div class="pnl">
   <div class="head"><div><div class="eyebrow">${esc(fechaLarga(t))}</div><h1>Recepción del día</h1></div>
-    <button type="button" class="btn btn-primary" data-v="agendar">${ICON.mas}Agendar cita</button></div>
+    <div class="pnl-acc"><button type="button" class="btn btn-primary" data-v="agendar">${ICON.mas}Agendar cita</button>
+      <button type="button" class="pnl-tog" data-pnl="resumen" aria-expanded="${!!pnlAbierto.resumen}" aria-label="Resumen del día" title="Resumen">${ICON.reportes}</button>
+      <button type="button" class="pnl-tog" data-pnl="pagos" aria-expanded="${!!pnlAbierto.pagos}" aria-label="Pagos por cobrar" title="Pagos por cobrar">${svg('<path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>')}${pagos.length?`<i class="num">${pagos.length}</i>`:""}</button></div></div>
+  <div class="pnl-caja${pnlAbierto.resumen?" abierta":""}" data-pnl-caja="resumen"><div class="pnl-caja-in">
   <div class="kpis">
     <div class="panel kpi"><span>Suscriptores activos</span><b class="num">${activos.length}</b><small>de ${d().doctores.length} médicos</small></div>
     <div class="panel kpi"><span>Ingreso mensual</span><b class="num">${dinero(ingreso)}</b><small>mensualidades activas</small></div>
     <div class="panel kpi"><span>Citas de hoy</span><b class="num">${deHoy.length}</b><small>${deHoy.filter(c=>c.estado==="atendida").length} atendidas</small></div>
     <div class="panel kpi"><span>Próximos 7 días</span><b class="num">${prox.length}</b><small>citas confirmadas</small></div>
-  </div>
-  ${recetas.length?`<section class="panel recetas"><div class="panel-h"><h2>Recetas por enviar al paciente</h2><span class="chip ok">${recetas.length} consulta${recetas.length>1?"s":""} terminada${recetas.length>1?"s":""}</span></div>
+  </div></div></div>
+  ${recetas.length?`<section class="panel recetas pnl-recetas"><div class="panel-h"><h2>Recetas por enviar al paciente</h2><span class="chip ok">${recetas.length} consulta${recetas.length>1?"s":""} terminada${recetas.length>1?"s":""}</span></div>
     <div class="rows">${recetas.map(c=>{ const x=docById(c.doctorId); return `<div class="row" style="cursor:default;grid-template-columns:auto minmax(0,1fr) auto">${x?avatarDe(x):""}<span class="who"><b>${esc(c.paciente?.nombre)} · <span class="num">${esc(c.paciente?.telefono||"sin teléfono")}</span></b><small>${esc(x?.nombre||"")} · ${esc(fechaCorta(c.fecha))} ${esc(h12(c.hora))}</small></span><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn btn-sm" data-ver-consulta="${esc(c.id)}">Ver</button><button type="button" class="btn btn-sm" data-receta-pdf="${esc(c.id)}">${ICON.pdf}PDF</button><button type="button" class="btn btn-sm btn-primary" data-receta-ok="${esc(c.id)}">Enviada</button></span></div>`; }).join("")}</div></section>`:""}
-  ${avisos.length?`<section class="panel avisos"><div class="panel-h"><h2>Pacientes por avisar</h2><span class="chip bad">${avisos.length} cambio${avisos.length>1?"s":""} del médico</span></div>
+  ${avisos.length?`<section class="panel avisos pnl-avisos"><div class="panel-h"><h2>Pacientes por avisar</h2><span class="chip bad">${avisos.length} cambio${avisos.length>1?"s":""} del médico</span></div>
     <div class="rows">${avisos.map(c=>filaAviso(c, true)).join("")}</div></section>`:""}
   <div class="two">
-    <section class="panel"><div class="panel-h"><h2>Próximas citas</h2><button type="button" class="btn btn-sm" data-v="citas">Ver todas</button></div>
+    <section class="panel pnl-prox"><div class="panel-h"><h2>Próximas citas</h2><button type="button" class="btn btn-sm" data-v="citas">Ver todas</button></div>
       <div class="rows">${prox.length ? prox.slice(0,8).map(c=>filaCita(c)).join("") : `<div class="empty"><b>Sin citas en los próximos 7 días</b>Cuando un paciente te contacte, agenda su cita y aparecerá aquí.</div>`}</div></section>
-    <section class="panel"><div class="panel-h"><h2>Pagos por cobrar</h2></div>
-      <div class="rows">${pagos.length ? pagos.map(x=>`<div class="row" style="cursor:default;grid-template-columns:40px minmax(0,1fr) auto"><span class="avatar" style="--c:${esc(x.color)};width:36px;height:36px;font-size:13px">${esc(iniciales(x.nombre))}</span><span class="who"><b>${esc(x.nombre)}</b><small>${esc(x.plan)} · ${dinero(x.cuota)} · ${esc(estadoSuscripcion(x).txt.toLowerCase())}</small></span><button type="button" class="btn btn-sm" data-pago="${esc(x.id)}">Cobrar</button></div>`).join("") : `<div class="empty"><b>Todo al corriente</b>Ningún pago vence en los próximos 7 días.</div>`}</div></section>
-  </div>`;
+    <div class="pnl-caja pnl-pagos${pnlAbierto.pagos?" abierta":""}" data-pnl-caja="pagos"><div class="pnl-caja-in"><section class="panel"><div class="panel-h"><h2>Pagos por cobrar</h2></div>
+      <div class="rows">${pagos.length ? pagos.map(x=>`<div class="row" style="cursor:default;grid-template-columns:40px minmax(0,1fr) auto"><span class="avatar" style="--c:${esc(x.color)};width:36px;height:36px;font-size:13px">${esc(iniciales(x.nombre))}</span><span class="who"><b>${esc(x.nombre)}</b><small>${esc(x.plan)} · ${dinero(x.cuota)} · ${esc(estadoSuscripcion(x).txt.toLowerCase())}</small></span><button type="button" class="btn btn-sm" data-pago="${esc(x.id)}">Cobrar</button></div>`).join("") : `<div class="empty"><b>Todo al corriente</b>Ningún pago vence en los próximos 7 días.</div>`}</div></section></div></div>
+  </div></div>`;
 }
+/* celular: Resumen y Pagos por cobrar se guardan en botones junto a "Agendar cita" (el estado sobrevive al repintado) */
+const pnlAbierto = { resumen:false, pagos:false };
+document.addEventListener("click", e=>{
+  const b = e.target.closest("[data-pnl]"); if(!b) return;
+  const k = b.dataset.pnl, caja = document.querySelector(`[data-pnl-caja="${k}"]`); if(!caja) return;
+  pnlAbierto[k] = !pnlAbierto[k];
+  caja.classList.toggle("abierta", pnlAbierto[k]); b.setAttribute("aria-expanded", String(pnlAbierto[k]));
+});
 
 function vistaAgendar(){
   const activos = d().doctores.filter(x=>x.estado!=="pausada");

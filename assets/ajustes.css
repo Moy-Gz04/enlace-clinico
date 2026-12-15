@@ -51,10 +51,10 @@ body:has(.acceso){overflow:hidden;overscroll-behavior:none}
 .app-tools{position:fixed;top:max(14px,env(safe-area-inset-top,0px));right:max(20px,env(safe-area-inset-right,0px));z-index:40;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0}
 .app-tools .tema-switch{box-shadow:0 6px 18px -8px rgba(0,0,0,.35)}
 .app .main{padding-top:max(26px,env(safe-area-inset-top,0px))}
-.wrap>.head:first-child{padding-right:150px}
+.wrap>.head:first-child,.wrap>.pnl:first-child>.head:first-child{padding-right:150px}
 @media (max-width:820px){
   .app .main{padding-top:calc(64px + env(safe-area-inset-top,0px))}
-  .wrap>.head:first-child{padding-right:0}
+  .wrap>.head:first-child,.wrap>.pnl:first-child>.head:first-child{padding-right:0}
   .app-tools{top:max(12px,env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px))}
 }
 
@@ -297,3 +297,33 @@ body:has(.acceso){overflow:hidden!important}
 .recordar[aria-pressed="true"]{color:var(--ink);border-color:var(--accent);background:var(--accent-soft)}
 .recordar[aria-pressed="true"] .rec-sw{background:var(--accent)}
 .recordar[aria-pressed="true"] .rec-sw i{transform:translateX(14px)}
+
+/* Panel de administración. Computadora: todo como siempre. Celular: Resumen y Pagos por cobrar se guardan
+   en botones junto a "Agendar cita" y se despliegan con animación; arriba quedan Próximas citas y Recetas. */
+.pnl,.pnl-caja,.pnl-caja-in{display:contents}
+.pnl-acc{display:flex;align-items:center;gap:10px}
+.pnl-tog{display:none}
+@media (max-width:820px){
+  .pnl{display:flex;flex-direction:column;gap:20px}
+  .pnl .two{display:contents}
+  .pnl>.head{order:0}
+  .pnl-acc{width:100%}
+  .pnl-acc .btn-primary{flex:1;width:auto}
+  .pnl-tog{position:relative;display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;transition:background .2s,border-color .2s,color .2s,transform .15s}
+  .pnl-tog svg{width:22px;height:22px;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+  .pnl-tog:active{transform:scale(.94)}
+  .pnl-tog[aria-expanded="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+  .pnl-tog[aria-expanded="true"] svg{transform:scale(1.08)}
+  .pnl-tog i{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--bad);color:#fff;font-style:normal;font-size:11px;font-weight:800;display:grid;place-items:center;border:2px solid var(--bg,var(--surface))}
+  .pnl-caja{display:grid;grid-template-rows:0fr;opacity:0;margin-top:-20px;transition:grid-template-rows .45s cubic-bezier(.2,.8,.2,1),opacity .3s ease,margin-top .45s cubic-bezier(.2,.8,.2,1)}
+  .pnl-caja.abierta{grid-template-rows:1fr;opacity:1;margin-top:0}
+  .pnl-caja-in{display:block;min-height:0;overflow:hidden}
+  .pnl-caja-in>*{transform:translateY(-10px) scale(.98);transform-origin:top center;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+  .pnl-caja.abierta .pnl-caja-in>*{transform:none}
+  .pnl [data-pnl-caja="resumen"]{order:1}
+  .pnl-pagos{order:2}
+  .pnl-prox{order:3}
+  .pnl-recetas{order:4}
+  .pnl-avisos{order:5}
+}
+@media (prefers-reduced-motion:reduce){ .pnl-caja,.pnl-caja-in>*,.pnl-tog svg{transition:none!important} }
