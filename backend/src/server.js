@@ -20,6 +20,8 @@ import { sembrar } from "./seed.js";
 import { iniciarPush, iniciarAvisos, clavePublica, enviarPush, bloqueoPorPago, hora12 } from "./avisos.js";
 import { registrarBot } from "./bot.js";
 import { registrarMenu } from "./menu.js";
+import { registrarStudio } from "./studio.js";
+import { registrarBotStudio } from "./bot-studio.js";
 import { randHex, validarPassword, passwordTemporal, firmaTexto, igualSeguro, limpiar, limpiarTexto, firmar, aleatorio, hoy } from "./util.js";
 
 for (const k of ["DATABASE_URL", "JWT_SECRET", "TICKET_SECRET"]) {
@@ -42,7 +44,7 @@ const envolver = fn => (req, res) => fn(req, res).catch(e => {
   if (e instanceof Rechazo) return res.status(e.status).json({ error: e.message });
   console.error(e); res.status(500).json({ error: "Ocurrió un error en el servidor. Intenta de nuevo." });
 });
-const publico = u => ({ id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, nombre: u.nombre, debeCambiar: u.debe_cambiar });
+const publico = u => ({ id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, studioId: u.studio_id || null, nombre: u.nombre, debeCambiar: u.debe_cambiar });
 /* "Recuérdame": la sesión aguanta 30 días (claim r); sin él, 8 h */
 const firmarToken = (u, recordar = false) => jwt.sign({ sub: u.id, v: u.sesion_ver, ...(recordar ? { r: 1 } : {}) }, process.env.JWT_SECRET, { expiresIn: recordar ? "30d" : "8h" });
 
@@ -50,6 +52,14 @@ const firmarToken = (u, recordar = false) => jwt.sign({ sub: u.id, v: u.sesion_v
    petición, no solo al entrar; el resultado se guarda 1 minuto y se borra cuando cambia un médico. */
 const cacheAcceso = new Map();
 async function bloqueoConsultorio(u) {
+  if (u.rol === "studio") {
+    const k = "studio:" + u.studio_id, c = cacheAcceso.get(k);
+    if (c && c.hasta > Date.now()) return c.motivo;
+    const s = u.studio_id ? await docGet("studios", u.studio_id) : null;
+    const motivo = !s ? "Tu studio ya no está registrado en Assistant." : s.estado === "pausada" ? "El acceso de tu studio está pausado. Comunícate con Assistant." : "";
+    cacheAcceso.set(k, { motivo, hasta: Date.now() + 60_000 });
+    return motivo;
+  }
   if (u.rol !== "medico" && u.rol !== "recepcion") return "";
   const k = u.rol + ":" + u.doctor_id, c = cacheAcceso.get(k);
   if (c && c.hasta > Date.now()) return c.motivo;
@@ -70,7 +80,7 @@ async function auth(req, res, next) {
     if (motivo) return res.status(401).json({ error: motivo, codigo: "bloqueo" });
     // sesión deslizante: mientras se use, el token se renueva cada hora (la inactividad la controla la app)
     if (Date.now() / 1000 - (p.iat || 0) > 3600) res.set("X-Token", firmarToken(u, !!p.r));
-    req.u = { id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, debeCambiar: u.debe_cambiar, recordar: !!p.r };
+    req.u = { id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, studioId: u.studio_id || null, debeCambiar: u.debe_cambiar, recordar: !!p.r };
     // con contraseña temporal solo se permite cambiarla
     if (u.debe_cambiar && !req.originalUrl.startsWith("/api/auth/")) return res.status(403).json({ error: "Primero cambia tu contraseña temporal." });
     next();
@@ -112,6 +122,10 @@ app.post("/api/auth/login", limiteLogin, envolver(async (req, res) => {
     await bitacora(u.usuario, "Acceso negado", "El consultorio ya no tiene el plan Administración");
     return res.status(403).json({ error: "Tu consultorio ya no tiene el plan Administración. Pide al médico que lo renueve con Assistant." });
   }
+  if (u.rol === "studio") {
+    const motivo = await bloqueoConsultorio(u);
+    if (motivo) { await bitacora(u.usuario, "Acceso negado", motivo); return res.status(403).json({ error: motivo }); }
+  }
   if (u.rol === "medico" || u.rol === "recepcion") {
     const bloqueo = bloqueoPorPago(await docGet("doctores", u.doctor_id));
     if (bloqueo) {
@@ -143,6 +157,8 @@ app.post("/api/auth/password", auth, envolver(async (req, res) => {
 /* ---------------- estado: todo lo que el usuario puede ver ---------------- */
 app.get("/api/version", auth, envolver(async (req, res) => res.json({ version: await version(req.u) })));
 app.get("/api/estado", auth, envolver(async (req, res) => {
+  // el personal de un studio no ve nada de los consultorios; su panel usa /api/studio/estado
+  if (req.u.rol === "studio") return res.json({ version: await version(req.u), doctores: [], citas: [], planes: [], solicitudes: [], mensajes: [], pacientes: [], cobros: [], pagos: [], config: [], usuarios: [], bitacora: [] });
   const adm = req.u.rol === "admin", rec = req.u.rol === "recepcion", did = req.u.doctorId;
   const [doctores, citas, planes, solicitudes, mensajes, pacientes, cobros, pagos] = await Promise.all([
     adm ? docsDe("doctores") : docsDe("doctores", "id", did),
@@ -175,7 +191,7 @@ function enFila(llave, fn) {
 const CON_REVISION = ["doctores", "citas", "planes", "solicitudes", "pacientes"];
 app.put("/api/docs/:col/:id", auth, envolver(async (req, res) => {
   const { col, id } = req.params;
-  if (!COLECCIONES.includes(col) || !/^[A-Za-z0-9_-]{3,40}$/.test(id)) return res.status(404).json({ error: "No encontrado." });
+  if (req.u.rol === "studio" || !COLECCIONES.includes(col) || !/^[A-Za-z0-9_-]{3,40}$/.test(id)) return res.status(404).json({ error: "No encontrado." });
   const cuerpo = req.body?.data || {};
   const llave = col === "citas" || col === "cobros" || col === "pagos" ? `${col}:${String(cuerpo.doctorId || id)}` : `${col}:${id}`;
   const { previo, data } = await enFila(llave, async () => {
@@ -201,7 +217,7 @@ app.put("/api/docs/:col/:id", auth, envolver(async (req, res) => {
 }));
 app.delete("/api/docs/:col/:id", auth, envolver(async (req, res) => {
   const { col, id } = req.params;
-  if (!COLECCIONES.includes(col)) return res.status(404).json({ error: "No encontrado." });
+  if (req.u.rol === "studio" || !COLECCIONES.includes(col)) return res.status(404).json({ error: "No encontrado." });
   const previo = await docGet(col, id); if (!previo) return res.json({ ok: true });
   if (!puedeBorrar(req.u, col, previo)) return res.status(403).json({ error: "No puedes eliminar esto." });
   if (col === "doctores") {
@@ -249,13 +265,13 @@ app.post("/api/usuarios", auth, soloAdmin, envolver(async (req, res) => {
 }));
 app.post("/api/usuarios/:id/reset", auth, soloAdmin, envolver(async (req, res) => {
   const tmp = passwordTemporal();
-  const r = await q(`UPDATE usuarios SET hash=$2, debe_cambiar=TRUE, intentos=0, bloqueo_hasta=NULL, sesion_ver=sesion_ver+1 WHERE id=$1 AND rol IN ('medico','recepcion') RETURNING usuario`, [req.params.id, await bcrypt.hash(tmp, 12)]);
+  const r = await q(`UPDATE usuarios SET hash=$2, debe_cambiar=TRUE, intentos=0, bloqueo_hasta=NULL, sesion_ver=sesion_ver+1 WHERE id=$1 AND rol IN ('medico','recepcion','studio') RETURNING usuario`, [req.params.id, await bcrypt.hash(tmp, 12)]);
   if (!r.rowCount) return res.status(404).json({ error: "Cuenta no encontrada." });
   await bitacora(req.u.usuario, "Contraseña restablecida", `@${r.rows[0].usuario}`); await tocar();
   res.json({ usuario: r.rows[0].usuario, password: tmp });
 }));
 app.put("/api/usuarios/:id", auth, soloAdmin, envolver(async (req, res) => {
-  const r = await q(`UPDATE usuarios SET activo=$2, sesion_ver=sesion_ver+1 WHERE id=$1 AND rol IN ('medico','recepcion') RETURNING usuario, activo`, [req.params.id, !!req.body?.activo]);
+  const r = await q(`UPDATE usuarios SET activo=$2, sesion_ver=sesion_ver+1 WHERE id=$1 AND rol IN ('medico','recepcion','studio') RETURNING usuario, activo`, [req.params.id, !!req.body?.activo]);
   if (!r.rowCount) return res.status(404).json({ error: "Cuenta no encontrada." });
   await bitacora(req.u.usuario, r.rows[0].activo ? "Acceso reactivado" : "Acceso desactivado", `@${r.rows[0].usuario}`); await tocar();
   res.json({ ok: true });
@@ -377,6 +393,10 @@ app.get("/api/sala/:clave", limiteSala, envolver(async (req, res) => {
 /* ---------------- bot de WhatsApp (n8n + Evolution API) ---------------- */
 await registrarBot(app, { envolver, enFila, enviarPush, destinoRecepcion });
 registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q, firmarToken, publico });
+
+/* ---------------- giro Studio: panel y bot de WhatsApp ---------------- */
+registrarStudio(app, { auth, envolver, enFila, limpiarAcceso: () => cacheAcceso.clear() });
+await registrarBotStudio(app, { envolver, enFila, enviarPush });
 
 /* ---------------- datos de prueba ---------------- */
 

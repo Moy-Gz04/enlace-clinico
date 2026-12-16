@@ -327,3 +327,58 @@ body:has(.acceso){overflow:hidden!important}
   .pnl-avisos{order:5}
 }
 @media (prefers-reduced-motion:reduce){ .pnl-caja,.pnl-caja-in>*,.pnl-tog svg{transition:none!important} }
+
+/* ===== Giro Studio (assets/studio.js) ===== */
+#view[data-screen^="st_"],#view[data-screen="studios"]{display:flex;flex-direction:column;gap:18px}
+.st-acc{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.st-acc .btn-sm svg{width:15px;height:15px}
+.st-checkin{display:flex;align-items:flex-end;gap:8px}
+.st-checkin .input{width:190px;font-size:16px}
+.st-dias button small:last-child{text-transform:none;font-weight:600}
+.st-kpis .kpi b{font-size:26px}
+.st-sesiones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.st-sesion .panel-h{padding:12px 16px}
+.st-ses-t{display:flex;align-items:center;gap:12px;min-width:0}
+.st-ses-t>b{font-family:var(--f-mono);font-size:17px;white-space:nowrap}
+.st-ses-t span{display:flex;flex-direction:column;min-width:0}
+.st-ses-t small{color:var(--ink-2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-sesion.cancelada{opacity:.7}
+.st-sesion .note{margin:0;padding:10px 16px}
+.st-res{grid-template-columns:34px minmax(0,1fr) auto;cursor:default;padding:9px 16px}
+.st-res .avatar,.st-socio .avatar{width:34px;height:34px;font-size:12px}
+.st-res:hover,.st-socio:hover{background:none}
+.st-bajas{border-top:1px solid var(--line);font-size:12px}
+.st-fila.st-socio{grid-template-columns:34px minmax(0,1fr) auto;cursor:default}
+.st-busca .input{width:240px;font-size:16px}
+.st-pag{display:flex;justify-content:center;align-items:center;gap:12px;padding:12px;border-top:1px solid var(--line)}
+.st-barra{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.st-barra>b{font-family:var(--f-display);font-size:18px}
+.st-barra .seg{margin-left:auto}
+.wrap>.st-barra:first-child{padding-right:150px}
+@media (max-width:820px){ .wrap>.st-barra:first-child{padding-right:0} }
+.st-form{display:flex;flex-direction:column;gap:14px}
+.st-form .input{font-size:16px}
+.st-pick{display:flex;flex-wrap:wrap;gap:6px}
+.st-pick button{flex:1 1 0;min-width:44px;font-family:var(--f-body);padding:7px 0;text-align:center}
+.st-modal .err{margin:0;background:var(--bad-soft);color:var(--bad);padding:10px 12px;border-radius:10px;font-weight:600;font-size:14px}
+.st-modal .modal-h small{display:block;margin-top:2px}
+.st-modal-ancho{width:min(860px,100%)}
+.st-dos{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px}
+.st-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.st-mini{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.st-mini-f{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line)}
+.st-mini-f:first-child{border-top:0}
+.st-mini-f>span:first-child{display:flex;flex-direction:column;flex:1;min-width:0}
+.st-mini-f small{color:var(--ink-2);font-size:12px}
+.st-mini-f.anulada{opacity:.55}
+.st-datos{max-width:860px}
+@media (max-width:1100px){ .st-sesiones{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:760px){
+  .st-checkin,.st-busca,.st-checkin .field{width:100%} .st-checkin .input,.st-busca .input{width:100%}
+  .st-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .st-dos{grid-template-columns:minmax(0,1fr)}
+  .st-res,.st-fila.st-socio{grid-template-columns:34px minmax(0,1fr)}
+  .st-res .st-acc,.st-socio .st-acc{grid-column:1/-1;justify-content:flex-start}
+  .st-barra .seg{margin-left:0;overflow-x:auto;max-width:100%}
+  .st-form .grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

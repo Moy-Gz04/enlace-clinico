@@ -1,0 +1,82 @@
+/* Studio de ejemplo para probar el giro en local: horario, paquetes, socios con saldo y reservas.
+   Se carga solo con la base de prueba (seed.js) o a mano:  npm run demo:studio
+   Si el studio de ejemplo ya existe, lo reemplaza completo. */
+import bcrypt from "bcryptjs";
+import { pathToFileURL } from "node:url";
+import { q, docPut, crearEsquema, tocar } from "./db.js";
+import { hoy, addDays, fromYmd, randHex, aleatorio } from "./util.js";
+
+const ID = "stu-ritmo";
+export const USUARIO_STUDIO = { usuario: "ritmo.studio", password: "RitmoStudio#26", nombre: "Recepción Ritmo" };
+
+export async function sembrarStudio() {
+  const t = hoy();
+  await q(`DELETE FROM docs WHERE col IN ('st_clases','st_socios','st_paquetes','st_compras','st_reservas') AND data->>'studioId'=$1`, [ID]);
+  await q(`DELETE FROM usuarios WHERE studio_id=$1`, [ID]);
+
+  await docPut("studios", ID, { id: ID, nombre: "Ritmo Studio", giro: "pilates", telefono: "771 555 2040", direccion: "Blvd. Felipe Ángeles 1200, local 4, Pachuca, Hgo.",
+    descripcion: "Pilates reformer, cycling y box en grupos pequeños.", estado: "activa", cuota: 1490, botClave: "ritmo",
+    politica: { horasCancelar: 12, diasAnticipacion: 14 }, creado: new Date().toISOString(), ejemplo: true });
+
+  const clases = [
+    { id: "cls-reformer-am", nombre: "Reformer", coach: "Ana Ríos", sala: "Sala 1", dias: [1, 3, 5], hora: "07:00", duracion: 50, cupo: 8 },
+    { id: "cls-reformer-pm", nombre: "Reformer", coach: "Ana Ríos", sala: "Sala 1", dias: [2, 4], hora: "19:00", duracion: 50, cupo: 8 },
+    { id: "cls-mat", nombre: "Mat Pilates", coach: "Lucía Ortega", sala: "Sala 2", dias: [2, 4, 6], hora: "09:00", duracion: 50, cupo: 12 },
+    { id: "cls-cycling", nombre: "Cycling", coach: "Diego Mora", sala: "Sala bici", dias: [1, 2, 3, 4, 5], hora: "18:00", duracion: 45, cupo: 15 },
+    { id: "cls-box", nombre: "Box", coach: "Raúl Téllez", sala: "Sala 2", dias: [1, 3, 6], hora: "20:00", duracion: 60, cupo: 10 },
+  ];
+  for (const c of clases) await docPut("st_clases", c.id, { ...c, studioId: ID, activa: true, canceladas: [], creado: new Date().toISOString() });
+
+  const paquetes = [
+    { id: "paq-suelta", nombre: "Clase suelta", clases: 1, vigenciaDias: 7, precio: 180 },
+    { id: "paq-5", nombre: "5 clases", clases: 5, vigenciaDias: 30, precio: 780 },
+    { id: "paq-10", nombre: "10 clases", clases: 10, vigenciaDias: 45, precio: 1400 },
+    { id: "paq-ilimitado", nombre: "Ilimitado mensual", clases: 0, vigenciaDias: 30, precio: 1900 },
+  ];
+  for (const p of paquetes) await docPut("st_paquetes", p.id, { ...p, studioId: ID, activo: true });
+
+  const socios = [
+    { id: "soc-mariana", nombre: "Mariana Torres Gil", telefono: "7715550111", paquete: "paq-10", hace: 10 },
+    { id: "soc-jorge", nombre: "Jorge Medina Ruiz", telefono: "7715550222", paquete: "paq-ilimitado", hace: 5 },
+    { id: "soc-sofia", nombre: "Sofía Ramírez Ortega", telefono: "7715550333", paquete: "paq-5", hace: 20 },
+    { id: "soc-karen", nombre: "Ana Karen Vite", telefono: "7715550444", paquete: null, hace: 0 },
+  ];
+  const compras = {};
+  for (const s of socios) {
+    await docPut("st_socios", s.id, { id: s.id, studioId: ID, nombre: s.nombre, telefono: s.telefono, correo: "", notas: "", via: "panel", creado: new Date().toISOString() });
+    if (!s.paquete) continue;
+    const p = paquetes.find(x => x.id === s.paquete), inicio = addDays(t, -s.hace);
+    const c = { id: "cmp-" + randHex(6), studioId: ID, socioId: s.id, socio: s.nombre, paqueteId: p.id, nombre: p.nombre, clases: p.clases, precio: p.precio,
+      metodo: "efectivo", referencia: "", inicio, vence: addDays(inicio, p.vigenciaDias - 1), folio: "PQ-" + aleatorio(6), fecha: new Date().toISOString(), dia: inicio, vendidoPor: USUARIO_STUDIO.usuario, anulada: false };
+    compras[s.id] = c;
+    await docPut("st_compras", c.id, c);
+  }
+
+  /* reservas: unas ya tomadas en días pasados y otras en las próximas sesiones */
+  const proxima = (clase, desde) => { let f = desde; for (let i = 0; i < 14; i++, f = addDays(f, 1)) if (clase.dias.includes(fromYmd(f).getDay())) return f; return null; };
+  const plan = [
+    ["soc-mariana", "cls-reformer-am", -6, "asistio"], ["soc-mariana", "cls-cycling", -3, "asistio"], ["soc-sofia", "cls-mat", -5, "falto"],
+    ["soc-mariana", "cls-reformer-am", 1, "reservada"], ["soc-jorge", "cls-reformer-am", 1, "reservada"], ["soc-jorge", "cls-box", 1, "reservada"],
+    ["soc-sofia", "cls-cycling", 1, "reservada"], ["soc-jorge", "cls-cycling", 2, "reservada"],
+  ];
+  for (const [socioId, claseId, dif, estado] of plan) {
+    const clase = clases.find(c => c.id === claseId), fecha = proxima(clase, addDays(t, dif));
+    if (!fecha || (dif < 0 && fecha >= t)) continue;
+    const s = socios.find(x => x.id === socioId), d = new Date();
+    const r = { id: "res-" + randHex(6), studioId: ID, claseId, fecha, hora: clase.hora, duracion: clase.duracion, clase: clase.nombre, coach: clase.coach,
+      socioId, socio: s.nombre, compraId: compras[socioId].id, estado, folio: `ST-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}-${aleatorio(5)}`,
+      token: randHex(6), via: "panel", creado: new Date().toISOString(), creadoPor: USUARIO_STUDIO.usuario };
+    await docPut("st_reservas", r.id, r);
+  }
+
+  await q(`INSERT INTO usuarios (id,usuario,rol,studio_id,nombre,hash) VALUES ($1,$2,'studio',$3,$4,$5)`,
+    ["usr-" + randHex(6), USUARIO_STUDIO.usuario, ID, USUARIO_STUDIO.nombre, await bcrypt.hash(USUARIO_STUDIO.password, 12)]);
+  await tocar();
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await crearEsquema();
+  await sembrarStudio();
+  console.log(`Studio de ejemplo listo: usuario ${USUARIO_STUDIO.usuario}, línea de WhatsApp "ritmo".`);
+  process.exit(0);
+}

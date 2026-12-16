@@ -51,7 +51,9 @@ export async function crearEsquema() {
       valor TEXT
     );
     ALTER TABLE usuarios DROP CONSTRAINT IF EXISTS usuarios_rol_check;
-    ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check CHECK (rol IN ('admin','medico','recepcion'));
+    ALTER TABLE usuarios ADD CONSTRAINT usuarios_rol_check CHECK (rol IN ('admin','medico','recepcion','studio'));
+    ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS studio_id TEXT;
+    CREATE INDEX IF NOT EXISTS docs_studio ON docs ((data->>'studioId'));
     ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS foto TEXT;
     ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS banner TEXT;
     ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS bio TEXT;
@@ -72,6 +74,8 @@ export async function docGet(col, id) {
 /* ¿A quién afecta un cambio? Al consultorio del documento; planes y configuración, a todos.
    Así cada médico o secretaria solo recarga cuando cambia algo suyo. */
 export function alcanceDe(col, id, data) {
+  if (col === "studios") return "st:" + id;
+  if (data?.studioId) return "st:" + data.studioId;
   if (col === "doctores") return id;
   if (col === "planes" || col === "config") return "*";
   return data?.doctorId || data?.conv || "*";
@@ -102,9 +106,10 @@ export async function version(u) {
     const r = await q(`SELECT valor FROM meta WHERE clave='version'`);
     return r.rows[0]?.valor || "0";
   }
-  const r = await q(`SELECT clave, valor FROM meta WHERE clave IN ('version:*', $1)`, ["version:" + u.doctorId]);
+  const propia = "version:" + (u.rol === "studio" ? "st:" + u.studioId : u.doctorId);
+  const r = await q(`SELECT clave, valor FROM meta WHERE clave IN ('version:*', $1)`, [propia]);
   const v = k => r.rows.find(x => x.clave === k)?.valor || "0";
-  return `${v("version:*")}|${v("version:" + u.doctorId)}`;
+  return `${v("version:*")}|${v(propia)}`;
 }
 export async function bitacora(usuario, accion, detalle = "") {
   await q(`INSERT INTO bitacora (usuario,accion,detalle) VALUES ($1,$2,$3)`,

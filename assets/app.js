@@ -279,7 +279,7 @@ function guardarSesion(){ try{ almSesion().setItem(SESION_KEY, JSON.stringify({e
 function leerSesion(){ try{ const s = JSON.parse(almSesion().getItem(SESION_KEY)||"null"); if(!s || s.exp<Date.now()) return null; return s; }catch(e){ return null; } }
 function cerrarSesion(motivo, texto){
   if(S.usuario && motivo!=="expirada"){ bitacora("Cierre de sesión", motivo||""); Notif.baja(); }
-  S.usuario=null; Store.ponerToken(null); Store.limpiar(); quitarDeAmbos(SESION_KEY);
+  S.usuario=null; Store.ponerToken(null); Store.limpiar(); window.StudioUI?.limpiar(); quitarDeAmbos(SESION_KEY);
   document.querySelectorAll(".toast").forEach(t=>t.remove());
   cerrarCapa(); pintarLogin(texto || (motivo==="inactividad" ? "Tu sesión se cerró por inactividad." : motivo==="expirada" ? "Tu sesión terminó. Vuelve a entrar." : ""));
 }
@@ -290,7 +290,7 @@ setInterval(()=>{ if(S.usuario && !leerSesion()) cerrarSesion("inactividad"); },
 /* Sincronización: cada pocos segundos se pregunta al servidor si hubo cambios
    (más seguido en Mensajes). No se repinta mientras se llena un formulario. */
 let ocupadoEscribiendo = false;
-document.addEventListener("focusin", e=>{ ocupadoEscribiendo = !!e.target.closest?.("#pq, #cajaDia, #fAgenda, #fDoc, #fPlan, #fPerfil, #fCert, #fHor, #fBloq, #fAus, #fPw, #fSol, #fAviso"); });
+document.addEventListener("focusin", e=>{ ocupadoEscribiendo = !!e.target.closest?.("#pq, #cajaDia, #fAgenda, #fDoc, #fPlan, #fPerfil, #fCert, #fHor, #fBloq, #fAus, #fPw, #fSol, #fAviso, [data-st-form]"); });
 document.addEventListener("focusout", ()=>{ ocupadoEscribiendo = false; });
 async function sondear(){
   try{
@@ -579,18 +579,19 @@ function enlazarCambio(){
 }
 
 /* ================= marco de la app ================= */
-const NAV_ADMIN = [["panel","Panel"],["agendar","Agendar"],["citas","Citas"],["mensajes","Mensajes"],["medicos","Médicos"],["sala","Sala de espera"],["planes","Planes"],["verificar","Verificar"],["bitacora","Bitácora"]];
+const NAV_ADMIN = [["panel","Panel"],["agendar","Agendar"],["citas","Citas"],["mensajes","Mensajes"],["medicos","Médicos"],["studios","Studios"],["sala","Sala de espera"],["planes","Planes"],["verificar","Verificar"],["bitacora","Bitácora"]];
 const NAV_DOC = [["agenda","Mis citas"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["reportes","Reportes"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
 const NAV_DOC_ADMIN = [["agenda","Mis citas"],["pacientes","Pacientes"],["caja","Caja"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["reportes","Reportes"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
 const NAV_RECEP = [["hoy","Hoy"],["agendar","Agendar"],["citas","Citas"],["pacientes","Pacientes"],["caja","Caja"],["sala","Sala de espera"],["verificar","Verificar"],["horario","Horario"],["cuenta","Mi cuenta"]];
-const navActual = () => esAdmin() ? NAV_ADMIN : esRecep() ? NAV_RECEP : (miDoctor() && tieneAdmin(miDoctor()) ? NAV_DOC_ADMIN : NAV_DOC);
+const esStudio = () => S.usuario?.rol==="studio";   // personal de un studio (giro Studio, assets/studio.js)
+const navActual = () => esStudio() ? StudioUI.nav() : esAdmin() ? NAV_ADMIN : esRecep() ? NAV_RECEP : (miDoctor() && tieneAdmin(miDoctor()) ? NAV_DOC_ADMIN : NAV_DOC);
 function arrancarApp(){
-  S.vista = esAdmin() ? "panel" : esRecep() ? "hoy" : "agenda"; vistosMsg = sinLeer();
+  S.vista = esStudio() ? StudioUI.inicio : esAdmin() ? "panel" : esRecep() ? "hoy" : "agenda"; vistosMsg = sinLeer();
   if(Notif.estado()==="activo") Notif.suscribir(false).catch(()=>{});
   $("#root").innerHTML = `
   <div class="app" id="app">
     <aside class="side" aria-label="Navegación">
-      <div class="side-head">${MARCA(esAdmin()?"Administración":esRecep()?"Recepción del consultorio":"Portal del médico")}${esAdmin()?`<button type="button" class="admins-btn" data-admins aria-label="Administradores del Sistema" title="Administradores del Sistema">${ICON.usuario}</button>`:""}</div>
+      <div class="side-head">${MARCA(esStudio()?"Panel del studio":esAdmin()?"Administración":esRecep()?"Recepción del consultorio":"Portal del médico")}${esAdmin()?`<button type="button" class="admins-btn" data-admins aria-label="Administradores del Sistema" title="Administradores del Sistema">${ICON.usuario}</button>`:""}</div>
       <nav class="nav" id="nav"></nav>
       <div class="side-foot"><div class="account-strip"><div class="userbox" id="userbox"></div><button type="button" class="utility-button account-exit" data-salir aria-label="Cerrar sesión" title="Cerrar sesión">${ICON.salir}</button></div></div>
     </aside>
@@ -611,7 +612,7 @@ function pintarNav(){
   const prox = d().citas.filter(c=>c.estado==="confirmada" && c.fecha>=hoy()).length;
   $("#nav").innerHTML = items.map(([k,t])=>`<button type="button" data-v="${k}" ${S.vista===k?'aria-current="page"':""}>${ICON[k]}<span>${t}</span>${k==="mensajes"&&sinLeer()?`<span class="cnt num alerta">${sinLeer()}</span>`:k==="panel"&&esAdmin()&&d().citas.some(c=>c.avisoPendiente)?`<span class="cnt num alerta">${d().citas.filter(c=>c.avisoPendiente).length}</span>`:k==="citas"?`<span class="cnt num">${prox}</span>`:k==="medicos"?`<span class="cnt num">${d().doctores.length}</span>`:k==="planes"&&esAdmin()&&d().solicitudes.some(o=>o.estado==="pendiente")?`<span class="cnt num alerta">${d().solicitudes.filter(o=>o.estado==="pendiente").length}</span>`:""}</button>`).join("");
   // barra inferior del celular: 4 accesos principales + "Más" con el resto
-  const principales = esAdmin() ? ["panel","agendar","citas","mensajes"] : esRecep() ? ["hoy","agendar","citas","caja"] : ["agenda","mensajes","verificar","perfil"];
+  const principales = esStudio() ? StudioUI.principales : esAdmin() ? ["panel","agendar","citas","mensajes"] : esRecep() ? ["hoy","agendar","citas","caja"] : ["agenda","mensajes","verificar","perfil"];
   const resto = items.filter(([k])=>!principales.includes(k));
   const enResto = resto.some(([k])=>k===S.vista);
   $("#tabbar").innerHTML = items.filter(([k])=>principales.includes(k)).map(([k,t])=>`<button type="button" data-v="${k}" ${S.vista===k?'aria-current="page"':""}>${ICON[k]}<span>${t}</span>${k==="mensajes"&&sinLeer()?`<i class="tab-badge num">${sinLeer()}</i>`:""}</button>`).join("")
@@ -625,7 +626,7 @@ function pintarNav(){
   document.querySelectorAll("[data-notif-box]").forEach(nb=>{ nb.innerHTML = botonNotif(); });
   const doc = miDoctor();
   const yoAdm = esAdmin() && window.AdminsUI?.yo();
-  $("#userbox").innerHTML = `${doc?avatarDe(doc):yoAdm?.foto?`<img class="avatar foto" src="${esc(yoAdm.foto)}" alt="">`:`<span class="avatar" style="--c:#10242A">${esc(iniciales(S.usuario.nombre||S.usuario.usuario))}</span>`}<div><b>${esc(doc?.nombre||S.usuario.nombre||"Recepción")}</b><small>${esRecep()&&miConsultorio()?`Recepción · ${esc(miConsultorio().nombre)}`:`@${esc(S.usuario.usuario)}`}</small></div>`;
+  $("#userbox").innerHTML = `${doc?avatarDe(doc):yoAdm?.foto?`<img class="avatar foto" src="${esc(yoAdm.foto)}" alt="">`:`<span class="avatar" style="--c:#10242A">${esc(iniciales(S.usuario.nombre||S.usuario.usuario))}</span>`}<div><b>${esc(doc?.nombre||S.usuario.nombre||"Recepción")}</b><small>${esRecep()&&miConsultorio()?`Recepción · ${esc(miConsultorio().nombre)}`:esStudio()&&StudioUI.nombre()?esc(StudioUI.nombre()):`@${esc(S.usuario.usuario)}`}</small></div>`;
 }
 
 function render(){
@@ -636,12 +637,14 @@ function render(){
   pintarNav();
   const v = $("#view");
   v.dataset.screen = S.vista;
-  if(esRecep()){
+  if(esStudio()){
+    v.innerHTML = StudioUI.vista(S.vista);
+  } else if(esRecep()){
     const me = miConsultorio();
     if(!me){ v.innerHTML = `<div class="panel empty"><b>Tu cuenta no está ligada a un consultorio</b>Pide a Assistant que revise tu cuenta.</div>`; return; }
     v.innerHTML = S.vista==="perfil" ? vistaPerfil(me, false) : ({hoy:vistaHoyRecep,agendar:vistaAgendar,citas:vistaCitas,pacientes:vistaPacientes,caja:vistaCaja,sala:vistaSala,verificar:vistaVerificar,horario:()=>vistaHorarioRecep(me),cuenta:()=>vistaCuentaRecep(me)}[S.vista]||vistaHoyRecep)();
   } else if(esAdmin()){
-    v.innerHTML = S.vista==="perfil" && docById(S.perfilDe) ? vistaPerfil(docById(S.perfilDe), false) : ({panel:vistaPanel,agendar:vistaAgendar,citas:vistaCitas,mensajes:vistaMensajes,medicos:vistaMedicos,sala:vistaSala,planes:vistaPlanesAdmin,verificar:vistaVerificar,bitacora:vistaBitacora}[S.vista]||vistaPanel)();
+    v.innerHTML = S.vista==="perfil" && docById(S.perfilDe) ? vistaPerfil(docById(S.perfilDe), false) : ({panel:vistaPanel,agendar:vistaAgendar,citas:vistaCitas,mensajes:vistaMensajes,medicos:vistaMedicos,studios:StudioUI.vistaAdmin,sala:vistaSala,planes:vistaPlanesAdmin,verificar:vistaVerificar,bitacora:vistaBitacora}[S.vista]||vistaPanel)();
   } else {
     const me = miDoctor();
     if(!me){ v.innerHTML = `<div class="panel empty"><b>Tu cuenta no está ligada a un consultorio</b>Pide a tu recepción que revise tu perfil.</div>`; return; }

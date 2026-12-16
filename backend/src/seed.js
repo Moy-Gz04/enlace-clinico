@@ -4,6 +4,7 @@
 import bcrypt from "bcryptjs";
 import { q, docPut, bitacora, tocar } from "./db.js";
 import { hoy, addDays, addMonths, randHex, aleatorio, rangoDelDia, hhmm, firmar } from "./util.js";
+import { sembrarStudio } from "./studio-demo.js";
 
 /* Plan para consultorios con secretaria propia: ella opera Assistant en el lugar */
 export const PLAN_ADMINISTRACION = { id:"administracion", nombre:"Administración", precio:399, orden:4, activo:true, destacado:false,
@@ -76,6 +77,7 @@ export async function sembrar(porQuien = "sistema") {
   }
   const id = "msg-"+randHex(6);
   await docPut("mensajes", id, { id, conv:"doc-ruiz", de:"medico", autor:"dra.ruiz", texto:"Gracias. ¿Me pueden confirmar mis citas de esta semana?", fecha:new Date(ahora-20*60e3).toISOString(), leidoAdmin:false, leidoMedico:true });
-  await bitacora(porQuien, "Datos de prueba creados", "1 administrador, 3 médicos, 6 citas");
+  await sembrarStudio();
+  await bitacora(porQuien, "Datos de prueba creados", "1 administrador, 3 médicos, 6 citas y 1 studio");
   await tocar();
 }

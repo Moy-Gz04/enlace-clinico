@@ -10,7 +10,8 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "dev": "node --watch src/server.js",
+    "demo:studio": "node --env-file=.env src/studio-demo.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
