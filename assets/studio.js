@@ -1,8 +1,9 @@
 /* =====================================================================
    Studio (pilates, cycling, box…): apartado propio en studio.html, como Menü.
-   - Cuenta "studio": su panel con Agenda, Clases, Maestros, Socios, Paquetes y Mi studio.
-   - Admin de Assistant: entra con el botón "Ir a Studio"; registra los studios,
-     crea sus cuentas y puede abrir el panel de cualquiera.
+   - Cuenta "studio": su panel con Agenda, Clases, Maestros y lo que incluya su plan
+     (Socios, Paquetes, Reportes), más Mi plan, Mi studio (con sus colores) y Mi cuenta.
+   - Admin de Assistant: entra con el botón "Ir a Studio"; registra los studios, les asigna
+     plan, registra sus pagos, edita los planes que ofrecemos y abre el panel de cualquiera.
    Los datos vienen de /api/studio/*; el servidor decide cupo, saldo y política.
    Usa las utilidades de app.js ($, esc, Store, S, capa, toast, ICON…).
    ===================================================================== */
@@ -24,7 +25,78 @@
     st_paquetes: svg('<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>'),
     st_studio: svg('<path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/>'),
     studios: svg('<path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/>'),
+    st_reportes: ICON.reportes,
+    st_plan: ICON.planes,
+    st_planes: ICON.planes,
   });
+
+  /* ---------- plan del studio (lo que Assistant le vende) ---------- */
+  const plan = () => D()?.plan || { nombre: "", modulos: {}, topes: {} };
+  const tiene = m => !!plan().modulos?.[m];
+  // sección → módulo que la enciende
+  const MODULO_DE = { st_socios: "socios", st_paquetes: "paquetes" };
+  const NOMBRE_MOD = { reservas: "Reservas", socios: "Socios", paquetes: "Venta de paquetes", whatsapp: "Bot de WhatsApp", reportes: "Reportes" };
+  const FONDO_PLAN = {
+    "st-prueba": "linear-gradient(135deg,#C9CED6,#6B7280)",
+    "st-horario": "linear-gradient(135deg,#D9A273,#9A5B2E)",
+    "st-reservas": "linear-gradient(135deg,#F1F3F6,#9AA3AE)",
+    "st-completo": "linear-gradient(135deg,#F7DB7A,#B8862B)",
+  };
+  const insignia = (p, tam = "") => `<span class="insignia-plan ${tam}" style="--fondo:${FONDO_PLAN[p?.id] || "linear-gradient(135deg,#9CA3AF,#4B5563)"}" title="Plan ${esc(p?.nombre || "")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 15.4 6.8 18.1l1-5.8L3.5 8.2l5.9-.9z" fill="currentColor"/></svg><span>${esc(p?.nombre || "Sin plan")}</span></span>`;
+  /* Estado de la suscripción de un studio: misma lectura que la de los consultorios */
+  function suscripcion(s, p) {
+    if (s.estado === "pausada") return { txt: "Pausado", cls: "bad" };
+    const t = hoy(), dias = f => Math.round((fromYmd(f) - fromYmd(t)) / 864e5);
+    if (p?.prueba) {
+      if (!s.pruebaHasta) return { txt: "En prueba", cls: "warn" };
+      const r = dias(s.pruebaHasta);
+      return r < 0 ? { txt: "Prueba vencida", cls: "bad" } : { txt: r === 0 ? "Prueba: último día" : `Prueba: quedan ${r} d`, cls: "warn" };
+    }
+    if (!s.proximoPago) return { txt: "Activo", cls: "ok" };
+    const r = dias(s.proximoPago);
+    if (r < 0) return { txt: `Pago vencido (${-r} d)`, cls: "bad" };
+    if (r <= 5) return { txt: r === 0 ? "Pago hoy" : `Pago en ${r} d`, cls: "warn" };
+    return { txt: "Al corriente", cls: "ok" };
+  }
+
+  /* ---------- colores de la empresa ----------
+     Sin paleta, Studio usa su terracota (ajustes.css). Con paleta se pinta el acento elegido y
+     se ajusta solo para que se lea bien en claro y en oscuro. */
+  const PALETAS = [
+    ["terracota", "Terracota", "#C2410C"], ["salvia", "Salvia", "#3F7A5E"], ["oceano", "Océano", "#1D6FA3"], ["ciruela", "Ciruela", "#7E3F8F"],
+    ["grafito", "Grafito", "#3A4453"], ["rosa", "Rosa", "#C23B6E"], ["mostaza", "Mostaza", "#A87912"],
+  ];
+  const PALETA_KEY = "st-paleta";
+  const aRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const aHex = rgb => "#" + rgb.map(v => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, "0")).join("").toUpperCase();
+  const mezcla = (a, b, t) => aHex(aRgb(a).map((v, i) => v + (aRgb(b)[i] - v) * t));
+  const luz = h => { const [r, g, b] = aRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+  const contraste = (a, b) => { const [x, y] = [luz(a), luz(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+  /* oscurece (o aclara) el color hasta que se lea sobre el fondo */
+  function legible(hex, fondo, minimo, hacia) {
+    let c = hex;
+    for (let i = 0; i < 20 && contraste(c, fondo) < minimo; i++) c = mezcla(c, hacia, .12);
+    return c;
+  }
+  function cssPaleta(acento) {
+    const claro = legible(acento, "#FFFFFF", 4, "#000000"), oscuro = legible(acento, "#121212", 5, "#FFFFFF");
+    const rgba = (h, a) => `rgba(${aRgb(h).join(",")},${a})`;
+    const tinta = h => luz(h) > .45 ? "#161616" : "#FFFFFF";
+    return `html[data-app="studio"]{--amb-1:${rgba(claro, .11)};--accent:${claro};--accent-ink:${tinta(claro)};--accent-soft:${mezcla(claro, "#FFFFFF", .88)};
+--pick:${claro};--pick-soft:${mezcla(claro, "#FFFFFF", .88)};--pick-glow:${rgba(claro, .3)};--go:${claro};--go-soft:${mezcla(claro, "#FFFFFF", .88)};--go-glow:${rgba(claro, .32)}}
+html[data-app="studio"][data-theme="dark"]{--amb-1:${rgba(oscuro, .13)};--accent:${oscuro};--accent-ink:${tinta(oscuro)};--accent-soft:${mezcla(oscuro, "#121212", .78)};
+--pick:${oscuro};--pick-soft:${mezcla(oscuro, "#121212", .78)};--pick-glow:${rgba(oscuro, .38)};--go:${oscuro};--go-ink:${mezcla(oscuro, "#FFFFFF", .7)};--go-soft:${mezcla(oscuro, "#121212", .78)};--go-glow:${rgba(oscuro, .38)}}`;
+  }
+  function aplicarPaleta(p, guardar = false) {
+    let st = document.getElementById("stPaleta");
+    const acento = p && /^#[0-9a-f]{6}$/i.test(p.acento || "") && p.preset !== "terracota" ? p.acento : null;
+    if (!acento) { st?.remove(); if (guardar) try { localStorage.removeItem(PALETA_KEY); } catch (_) {} return; }
+    if (!st) { st = document.createElement("style"); st.id = "stPaleta"; document.head.appendChild(st); }
+    if (st.dataset.acento !== acento) { st.textContent = cssPaleta(acento); st.dataset.acento = acento; }
+    if (guardar) try { localStorage.setItem(PALETA_KEY, JSON.stringify(p)); } catch (_) {}
+  }
+  // al abrir la página se pinta de una vez el color guardado, para que no parpadee el terracota
+  if (typeof MODO_STUDIO !== "undefined" && MODO_STUDIO) try { aplicarPaleta(JSON.parse(localStorage.getItem(PALETA_KEY) || "null")); } catch (_) {}
 
   const idActual = () => esStudio() ? S.usuario.studioId : ST.id;
   const conStudio = ruta => esAdmin() ? `${ruta}${ruta.includes("?") ? "&" : "?"}studio=${encodeURIComponent(ST.id)}` : ruta;
@@ -55,7 +127,7 @@
   async function cargarLista() {
     const j = await Store.api("GET", "/studio/lista", undefined, { silencioso: true });
     const firma = JSON.stringify(j), cambio = firma !== ST.firmaLista;
-    ST.lista = j.studios; ST.firmaLista = firma;
+    ST.lista = j.studios; ST.planes = j.planes || []; ST.solicitudes = j.solicitudes || []; ST.firmaLista = firma;
     return cambio;
   }
   /* Recarga en segundo plano y repinta solo si algo cambió. Sin "forzar", no pide más de una vez cada 2 s. */
@@ -81,20 +153,30 @@
 
   /* ---------- navegación ----------
      El personal ve las secciones de su studio. El admin ve "Studios" y, si abrió uno, sus secciones debajo. */
-  const SECCIONES = [["st_agenda", "Agenda"], ["st_clases", "Clases"], ["st_maestros", "Maestros"], ["st_socios", "Socios"], ["st_paquetes", "Paquetes"]];
-  const abierto = () => esAdmin() && ST.id && S.vista !== "studios";
+  /* Las secciones dependen del plan: un studio con el plan Horario solo ve Agenda, Clases y Maestros. */
+  const SECCIONES = [["st_agenda", "Agenda"], ["st_clases", "Clases"], ["st_maestros", "Maestros"], ["st_socios", "Socios"], ["st_paquetes", "Paquetes"], ["st_reportes", "Reportes"]];
+  const secciones = () => D() ? SECCIONES.filter(([k]) => !MODULO_DE[k] || tiene(MODULO_DE[k])) : SECCIONES.slice(0, 3);
+  const SOLO_ADMIN = ["studios", "st_planes"];
+  const abierto = () => esAdmin() && ST.id && !SOLO_ADMIN.includes(S.vista);
+  const pendientesAdmin = () => ST.lista ? (ST.solicitudes || []).length : 0;
   function nav() {
-    if (esStudio()) return [...SECCIONES, ["st_studio", "Mi studio"], ["cuenta", "Mi cuenta"]];
-    return abierto() ? [["studios", "Studios"], ...SECCIONES, ["st_studio", "Datos"]] : [["studios", "Studios"]];
+    if (esStudio()) return [...secciones(), ["st_plan", "Mi plan"], ["st_studio", "Mi studio"], ["cuenta", "Mi cuenta"]];
+    const arriba = [["studios", "Studios"], ["st_planes", pendientesAdmin() ? `Planes (${pendientesAdmin()})` : "Planes"]];
+    return abierto() ? [...arriba, ...secciones(), ["st_studio", "Datos y plan"]] : arriba;
   }
-  const principales = () => esStudio() ? ["st_agenda", "st_clases", "st_socios", "st_paquetes"] : abierto() ? ["studios", "st_agenda", "st_clases", "st_socios"] : ["studios"];
+  const principales = () => esStudio() ? ["st_agenda", "st_clases", tiene("socios") ? "st_socios" : "st_maestros", "st_plan"] : abierto() ? ["studios", "st_agenda", "st_clases", "st_studio"] : ["studios", "st_planes"];
 
   function vista(k) {
-    if (esAdmin() && (k === "studios" || !ST.id)) return vistaLista();
+    if (esAdmin() && k === "st_planes") { aplicarPaleta(null); return vPlanesAdmin(); }
+    if (esAdmin() && (k === "studios" || !ST.id)) { aplicarPaleta(null); return vistaLista(); }
     if (k === "cuenta") return `<div class="head"><div><div class="eyebrow">${esc(studio().nombre || "Studio")}</div><h1>Mi cuenta</h1></div></div>${pintarCambio(false)}`;
     if (!D() || ST.de !== idActual()) { refrescar(cargar, true); return cargaMedica(); }
     refrescar(cargar);
-    const html = ({ agenda: vAgenda, clases: vClases, maestros: vMaestros, socios: vSocios, paquetes: vPaquetes, studio: vStudio }[k.replace(/^st_/, "")] || vAgenda)();
+    if (k !== "st_studio") ST.previa = undefined;
+    aplicarPaleta(ST.previa !== undefined ? ST.previa : studio().paleta, esStudio() && ST.previa === undefined);
+    const sub = k.replace(/^st_/, "");
+    const html = MODULO_DE[k] && !tiene(MODULO_DE[k]) ? vBloqueo(MODULO_DE[k])
+      : ({ agenda: vAgenda, clases: vClases, maestros: vMaestros, socios: vSocios, paquetes: vPaquetes, reportes: vReportes, plan: vMiPlan, studio: vStudio }[sub] || vAgenda)();
     if (!esAdmin()) return html;
     const s = studio();
     return `<div class="st-barra"><button type="button" class="btn btn-sm" data-st-salir>Todos los studios</button><b>${esc(s.nombre)}</b>${s.estado === "pausada" ? `<span class="chip bad">Pausado</span>` : ""}</div>${html}`;
@@ -117,20 +199,38 @@
     const ses = sesionesDel(ST.dia), vivas = ses.filter(s => !s.cancelada);
     const reservas = vivas.reduce((n, s) => n + s.activas.length, 0), cupo = vivas.reduce((n, s) => n + s.clase.cupo, 0);
     const llegaron = vivas.reduce((n, s) => n + s.activas.filter(r => r.estado === "asistio").length, 0);
+    const conReservas = tiene("reservas");
+    const diasHtml = `<div class="days st-dias">${dias.map(f => { const fd = fromYmd(f); return `<button type="button" data-st-dia="${f}" aria-pressed="${f === ST.dia}" aria-label="${esc(fechaLarga(f))}"><small>${DIAS[fd.getDay()]}</small><b class="num">${fd.getDate()}</b><small>${f === t ? "Hoy" : esc(fd.toLocaleDateString("es-MX", { month: "short" }))}</small></button>`; }).join("")}</div>`;
+    const sesionesHtml = `<div class="st-sesiones">${ses.length ? ses.map(tarjetaSesion).join("") : `<div class="panel empty"><b>Sin clases este día</b><button type="button" class="btn" ${irA("clases")}>Ver horario</button></div>`}</div>`;
+    // plan sin reservas: la agenda es el horario del día con su maestro y su sala
+    if (!conReservas) {
+      const maestrosHoy = new Set(vivas.map(s => s.clase.maestroId).filter(Boolean)).size, salas = new Set(vivas.map(s => s.clase.sala).filter(Boolean)).size;
+      return `<div class="head"><div><div class="eyebrow">${esc(fechaLarga(ST.dia))}</div><h1>Agenda</h1></div></div>${diasHtml}
+      <div class="kpis st-kpis">
+        <div class="panel kpi"><span>Clases</span><b class="num">${vivas.length}</b><small>${ses.length - vivas.length ? `${ses.length - vivas.length} cancelada${ses.length - vivas.length > 1 ? "s" : ""}` : "en el día"}</small></div>
+        <div class="panel kpi"><span>Maestros</span><b class="num">${maestrosHoy}</b><small>dan clase</small></div>
+        <div class="panel kpi"><span>Lugares</span><b class="num">${cupo}</b><small>entre todas las clases</small></div>
+        <div class="panel kpi"><span>Salas</span><b class="num">${salas}</b><small>en uso</small></div>
+      </div>${sesionesHtml}`;
+    }
     return `
     <div class="head"><div><div class="eyebrow">${esc(fechaLarga(ST.dia))}</div><h1>Agenda</h1></div>
       <form class="st-checkin" data-st-form="checkin" novalidate><label class="field" for="stCodigo"><span>Llegada</span><input class="input mono" id="stCodigo" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Folio o QR"></label><button type="submit" class="btn btn-primary">Registrar</button></form></div>
-    <div class="days st-dias">${dias.map(f => { const fd = fromYmd(f); return `<button type="button" data-st-dia="${f}" aria-pressed="${f === ST.dia}" aria-label="${esc(fechaLarga(f))}"><small>${DIAS[fd.getDay()]}</small><b class="num">${fd.getDate()}</b><small>${f === t ? "Hoy" : esc(fd.toLocaleDateString("es-MX", { month: "short" }))}</small></button>`; }).join("")}</div>
+    ${diasHtml}
     <div class="kpis st-kpis">
       <div class="panel kpi"><span>Clases</span><b class="num">${vivas.length}</b><small>${ses.length - vivas.length ? `${ses.length - vivas.length} cancelada${ses.length - vivas.length > 1 ? "s" : ""}` : "en el día"}</small></div>
       <div class="panel kpi"><span>Reservas</span><b class="num">${reservas}</b><small>de ${cupo} lugares</small></div>
       <div class="panel kpi"><span>Libres</span><b class="num">${Math.max(0, cupo - reservas)}</b><small>lugares</small></div>
       <div class="panel kpi"><span>Llegaron</span><b class="num">${llegaron}</b><small>${ST.dia > t ? "aún no empieza" : `de ${reservas}`}</small></div>
     </div>
-    <div class="st-sesiones">${ses.length ? ses.map(tarjetaSesion).join("") : `<div class="panel empty"><b>Sin clases este día</b><button type="button" class="btn" ${irA("clases")}>Ver horario</button></div>`}</div>`;
+    ${sesionesHtml}`;
   }
   function tarjetaSesion(s) {
     const c = s.clase, lleno = s.activas.length >= c.cupo, paso = empezo(s.fecha, c.hora), t = hoyST();
+    if (!tiene("reservas")) return `<section class="panel st-sesion${s.cancelada ? " cancelada" : ""}">
+      <div class="panel-h"><div class="st-ses-t"><b class="num">${esc(h12(c.hora))}</b><span><b>${esc(c.nombre)}</b><small>${esc([c.coach || "Sin maestro", c.sala, `${c.duracion} min`].filter(Boolean).join(" · "))}</small></span></div>
+        <div class="st-acc">${s.cancelada ? `<span class="chip bad">Cancelada</span>` : `<span class="chip neu num">Cupo ${c.cupo}</span>`}</div></div>
+      ${s.cancelada ? `<p class="note st-motivo">${esc(s.cancelada.motivo)}</p>` : ""}</section>`;
     const fila = r => `<div class="row st-res">
         <span class="avatar" style="--c:var(--accent)">${esc(iniciales(r.socio))}</span>
         <span class="who"><b>${esc(r.socio)}</b><small><span class="mono">${esc(r.folio)}</span>${r.via === "whatsapp" ? " · WhatsApp" : ""}</small></span>
@@ -250,7 +350,7 @@
     <section class="panel"><div class="rows">${pagina.length ? pagina.map(s => `<div class="row st-fila st-socio">
         <span class="avatar" style="--c:var(--accent)">${esc(iniciales(s.nombre))}</span>
         <span class="who"><b>${esc(s.nombre)}</b><small><span class="num">${esc(s.telefono || "sin teléfono")}</span>${s.saldo?.vence ? ` · vence ${esc(fechaCorta(s.saldo.vence))}` : ""}${s.via === "whatsapp" ? " · llegó por WhatsApp" : ""}</small></span>
-        <span class="st-acc">${saldoChip(s)}<button type="button" class="btn btn-sm" data-st-vender="${esc(s.id)}">Vender paquete</button><button type="button" class="btn btn-sm" data-st-socio="${esc(s.id)}">Ver</button></span></div>`).join("")
+        <span class="st-acc">${tiene("paquetes") ? `${saldoChip(s)}<button type="button" class="btn btn-sm" data-st-vender="${esc(s.id)}">Vender paquete</button>` : ""}<button type="button" class="btn btn-sm" data-st-socio="${esc(s.id)}">Ver</button></span></div>`).join("")
       : `<div class="empty"><b>${b ? "Sin resultados" : "Aún no hay socios"}</b>${b ? "Prueba con otro nombre o teléfono." : "Registra al primero o espera a que escriban por WhatsApp."}</div>`}</div>
       ${paginas > 1 ? `<div class="st-pag"><button type="button" class="btn btn-sm" data-st-pag="-1" ${ST.pag ? "" : "disabled"}>Anterior</button><span class="note num">${ST.pag + 1} de ${paginas}</span><button type="button" class="btn btn-sm" data-st-pag="1" ${ST.pag < paginas - 1 ? "" : "disabled"}>Siguiente</button></div>` : ""}</section>`;
   }
@@ -271,7 +371,7 @@
           <div class="field"><span>Paquetes</span>${compras.length ? `<div class="st-mini">${compras.map(c => `<div class="st-mini-f${c.anulada ? " anulada" : ""}"><span><b>${esc(c.nombre)}</b><small>${c.anulada ? "Anulada" : c.clases ? `${c.restantes} de ${c.clases} · vence ${esc(fechaCorta(c.vence))}` : `Ilimitado · vence ${esc(fechaCorta(c.vence))}`}</small></span><span class="num">${dinero(c.precio)}</span>${c.anulada ? "" : `<button type="button" class="btn btn-sm" data-st-anular="${esc(c.id)}">Anular</button>`}</div>`).join("")}</div>` : `<p class="note" style="margin:0">Sin compras.</p>`}</div>
           <div class="field"><span>Últimas clases</span>${ultimas.length ? `<div class="st-mini">${ultimas.map(r => `<div class="st-mini-f"><span><b>${esc(r.clase)}</b><small>${esc(fechaCorta(r.fecha))} · ${esc(h12(r.hora))}</small></span>${chipReserva(r)}</div>`).join("")}</div>` : `<p class="note" style="margin:0">Sin reservas.</p>`}</div>
         </div>` : ""}</div>
-      <div class="modal-f"><button type="button" class="btn" data-cerrar>Atrás</button>${id ? `<button type="button" class="btn btn-danger" data-st-borrar="st_socios" data-id="${esc(id)}">Eliminar</button><button type="button" class="btn" data-st-vender="${esc(id)}">Vender paquete</button>` : ""}<button type="submit" class="btn btn-primary">Guardar</button></div>
+      <div class="modal-f"><button type="button" class="btn" data-cerrar>Atrás</button>${id ? `<button type="button" class="btn btn-danger" data-st-borrar="st_socios" data-id="${esc(id)}">Eliminar</button>${tiene("paquetes") ? `<button type="button" class="btn" data-st-vender="${esc(id)}">Vender paquete</button>` : ""}` : ""}<button type="submit" class="btn btn-primary">Guardar</button></div>
       <input type="hidden" id="stSoId" value="${esc(id || "")}"></form>`, { fijo: true });
   }
   function formVenta(socioId) {
@@ -321,6 +421,208 @@
       <input type="hidden" id="stPaId" value="${esc(id || "")}"></form>`, { fijo: true });
   }
 
+  /* ================= Secciones fuera del plan ================= */
+  function vBloqueo(m) {
+    const con = (D().planes || []).filter(p => p.modulos?.[m]).sort((a, b) => a.precio - b.precio)[0];
+    const que = { socios: "Registra a tus socios con su WhatsApp y su historial de clases.", paquetes: "Vende paquetes de clases y lleva el saldo de cada socio.", reportes: "Mira cada mes la asistencia, la ocupación de tus clases y lo que vendiste.", reservas: "Toma reservas con cupo por clase y registra la llegada con QR." }[m];
+    return `<div class="head"><div><div class="eyebrow">${esc(studio().nombre)}</div><h1>${esc(NOMBRE_MOD[m])}</h1></div></div>
+    <section class="panel panel-b rep-bloqueo"><span class="rep-candado">${ICON.candado}</span><h2>${esc(NOMBRE_MOD[m])} no viene en tu plan ${esc(plan().nombre)}</h2><p>${esc(que)}${con ? ` Está incluido desde el plan <b>${esc(con.nombre)}</b>.` : ""}</p>
+    ${esStudio() ? `<button type="button" class="btn btn-primary" ${irA("plan")}>Ver planes</button>` : `<button type="button" class="btn btn-primary" ${irA("studio")}>Cambiar su plan</button>`}</section>`;
+  }
+
+  /* ================= Reportes (plan Completo) ================= */
+  function datosMes(mes) {
+    const t = hoyST(), enMes = f => f.slice(0, 7) === mes;
+    const rs = D().reservas.filter(r => enMes(r.fecha) && r.fecha <= t);
+    const asistio = rs.filter(r => r.estado === "asistio").length, falto = rs.filter(r => r.estado === "falto").length;
+    const canceladas = rs.filter(r => r.estado === "cancelada" || r.estado === "tarde").length;
+    const ventas = D().compras.filter(c => !c.anulada && enMes(c.dia || c.fecha.slice(0, 10)));
+    // ocupación: lugares tomados entre lugares ofrecidos en cada sesión que ya pasó
+    const porClase = {};
+    let ofrecidos = 0, tomados = 0;
+    const [a, m] = mes.split("-").map(Number), ultimo = new Date(a, m, 0).getDate();
+    for (let d = 1; d <= ultimo; d++) {
+      const f = `${mes}-${String(d).padStart(2, "0")}`; if (f > t) break;
+      for (const c of D().clases) {
+        if (!(c.dias || []).includes(fromYmd(f).getDay()) || (c.canceladas || []).some(x => x.fecha === f)) continue;
+        const n = D().reservas.filter(r => r.claseId === c.id && r.fecha === f && OCUPA.includes(r.estado)).length;
+        if (c.activa === false && !n) continue;
+        ofrecidos += c.cupo; tomados += n;
+        const k = porClase[c.id] ||= { clase: c, sesiones: 0, lugares: 0, tomados: 0 };
+        k.sesiones++; k.lugares += c.cupo; k.tomados += n;
+      }
+    }
+    const base = asistio + falto;
+    return { asistio, falto, canceladas, tasa: base ? Math.round(asistio / base * 100) : null,
+      ocupacion: ofrecidos ? Math.round(tomados / ofrecidos * 100) : null, ventas: ventas.length, ingreso: ventas.reduce((s, c) => s + Number(c.precio || 0), 0),
+      nuevos: D().socios.filter(s => s.creado && enMes(s.creado.slice(0, 10))).length,
+      clases: Object.values(porClase).filter(x => x.tomados).sort((x, y) => y.tomados / y.lugares - x.tomados / x.lugares).slice(0, 6) };
+  }
+  function vReportes() {
+    if (!tiene("reportes")) return vBloqueo("reportes");
+    const actual = hoyST().slice(0, 7), meses = [0, -1, -2].map(n => addMonths(actual + "-01", n).slice(0, 7));
+    if (!meses.includes(ST.mes)) ST.mes = actual;
+    const r = datosMes(ST.mes), tono = r.tasa === null ? "" : r.tasa >= 85 ? "ok" : r.tasa >= 70 ? "warn" : "bad";
+    const nombre = m => new Date(m + "-15T12:00").toLocaleDateString("es-MX", { month: "long", year: "numeric" }).replace(/^./, x => x.toUpperCase());
+    return `<div class="head"><div><div class="eyebrow">Plan ${esc(plan().nombre)}</div><h1>Reportes</h1></div>
+      <span class="seg" role="group" aria-label="Mes">${meses.slice().reverse().map(m => `<button type="button" data-st-mes="${m}" aria-pressed="${m === ST.mes}">${esc(nombre(m).split(" ")[0])}</button>`).join("")}</span></div>
+    <div class="kpis st-kpis">
+      <div class="panel kpi"><span>Asistencia</span><b class="num st-tono ${tono}">${r.tasa === null ? "—" : r.tasa + "%"}</b><small>${r.asistio} llegaron · ${r.falto} faltaron</small></div>
+      <div class="panel kpi"><span>Ocupación</span><b class="num">${r.ocupacion === null ? "—" : r.ocupacion + "%"}</b><small>de los lugares ofrecidos</small></div>
+      <div class="panel kpi"><span>Ventas</span><b class="num">${dinero(r.ingreso)}</b><small>${r.ventas} paquete${r.ventas === 1 ? "" : "s"}</small></div>
+      <div class="panel kpi"><span>Socios nuevos</span><b class="num">${r.nuevos}</b><small>${r.canceladas} cancelacion${r.canceladas === 1 ? "" : "es"} en el mes</small></div>
+    </div>
+    <section class="panel"><div class="panel-h"><h2>Clases más llenas · ${esc(nombre(ST.mes))}</h2></div>
+      <div class="rows">${r.clases.length ? r.clases.map(x => { const p = Math.round(x.tomados / x.lugares * 100); return `<div class="row st-fila st-rep">
+        <span class="when"><b class="num">${esc(h12(x.clase.hora))}</b><small>${esc(diasTexto(x.clase.dias))}</small></span>
+        <span class="who"><b>${esc(x.clase.nombre)}</b><small>${esc([x.clase.coach, `${x.sesiones} sesion${x.sesiones === 1 ? "" : "es"}`, `${x.tomados} de ${x.lugares} lugares`].filter(Boolean).join(" · "))}</small></span>
+        <span class="st-medidor" role="img" aria-label="${p}% de ocupación"><i style="transform:scaleX(${p / 100})"></i><b class="num">${p}%</b></span></div>`; }).join("")
+      : `<div class="empty"><b>Sin reservas en este mes</b>Cuando tus socios reserven, aquí verás qué clases se llenan más.</div>`}</div></section>`;
+  }
+
+  /* ================= Mi plan (personal del studio) ================= */
+  function barraUso(etq, n, max) {
+    return `<div class="uso"><div class="uso-top"><b>${etq}</b><span class="num">${max ? `${n} de ${max}` : `${n} · sin límite`}</span></div>${max ? `<div class="uso-barra"><i style="transform:scaleX(${Math.min(1, n / max)})"></i></div>` : ""}</div>`;
+  }
+  function tarjetaPlanSt(p, { actual = false, accion = "" } = {}) {
+    return `<article class="plancard ${p.destacado ? "destacado" : ""} ${actual ? "actual" : ""} ${p.activo ? "" : "inactivo"}">
+      <header><div class="plancard-tit">${insignia(p)}<h3>${esc(p.nombre)}</h3>${p.destacado ? '<span class="sello">Recomendado</span>' : ""}${actual ? '<span class="sello actual">Tu plan actual</span>' : ""}${p.activo ? "" : '<span class="sello off">Oculto</span>'}</div>
+        <p>${esc(p.lema || "")}</p>
+        <div class="precio"><b class="num">${p.precio ? dinero(p.precio) : "Gratis"}</b><span>${p.prueba ? `por ${p.dias || 14} días` : "al mes"}</span></div></header>
+      <ul class="incluye">${(p.incluye || []).map(t => `<li>${esc(t)}</li>`).join("")}${(p.excluye || []).map(t => `<li class="no">${esc(t)}</li>`).join("")}</ul>
+      ${accion}</article>`;
+  }
+  function vMiPlan() {
+    const s = studio(), p = plan(), e = suscripcion(s, p), u = D().uso || {}, T = p.topes || {};
+    const sol = D().solicitudes || [], pend = sol.find(o => o.estado === "pendiente"), ultima = sol.find(o => o.estado === "rechazada" && Date.now() - new Date(o.resuelta) < 7 * 864e5);
+    const nombrePlan = id => (D().planes || []).find(x => x.id === id)?.nombre || id;
+    const b = D().banco;
+    return `<div class="head"><div><div class="eyebrow">${esc(s.nombre)}</div><h1>Mi plan</h1></div></div>
+    <section class="panel panel-b miplan miplan-actual">
+      <div class="miplan-izq">
+        <div class="miplan-eyebrow"><span class="eyebrow">Tu plan actual</span><span class="chip ${e.cls}">${esc(e.txt)}</span></div>
+        <div class="miplan-tit">${insignia(p, "grande")}<h2>${esc(p.nombre)}</h2></div>
+        <p>${esc(p.lema || "")}</p>
+        <dl class="kv">${p.prueba ? `<dt>Termina</dt><dd>${s.pruebaHasta ? esc(fechaLarga(s.pruebaHasta)) : "—"}</dd>` : `<dt>Mensualidad</dt><dd>${dinero(s.cuota || p.precio)}</dd><dt>Próximo pago</dt><dd>${s.proximoPago ? esc(fechaLarga(s.proximoPago)) : "—"}</dd>`}</dl>
+      </div>
+      <div class="miplan-der st-usos">
+        ${barraUso("Maestros activos", u.maestros || 0, T.maestros)}${barraUso("Clases activas", u.clases || 0, T.clases)}
+        ${tiene("socios") ? barraUso("Socios", u.socios || 0, T.socios) : ""}${barraUso("Cuentas del equipo", u.cuentas || 0, T.cuentas)}
+      </div>
+    </section>
+    ${pend ? `<div class="banner">Pediste cambiar a <b>${esc(nombrePlan(pend.a))}</b> el ${esc(fechaHora(pend.fecha))}. Assistant lo revisa y te avisa. <button type="button" class="btn btn-sm" data-st-sol-cancelar="${esc(pend.id)}" style="margin-left:8px">Cancelar solicitud</button></div>`
+      : ultima ? `<div class="banner">Tu cambio a <b>${esc(nombrePlan(ultima.a))}</b> no se aprobó. Escríbenos al ${esc(EMPRESA.telefono)} para ver opciones.</div>` : ""}
+    ${b && !p.prueba ? `<section class="panel panel-b banco"><div class="banco-txt"><h2>Paga tu mensualidad por transferencia</h2><p>Transfiere ${dinero(s.cuota || p.precio)} y manda tu comprobante al ${esc(EMPRESA.telefono)}. Tu fecha de pago se recorre en cuanto lo registremos.</p>
+      <div class="banco-acc"><button type="button" class="btn btn-sm" data-copiar="${esc(b.clabe || "")}">Copiar CLABE</button></div></div>${tarjetaBanco(b)}</section>` : ""}
+    <h2 class="sub planes-medico-tit">Planes disponibles</h2>
+    <div class="planes planes-medico">${(D().planes || []).filter(x => !x.prueba || x.id === p.id).map(x => {
+      const es = x.id === p.id;
+      const accion = es ? `<footer class="plancard-pie"><span class="note">Es tu plan actual</span></footer>`
+        : esStudio() ? `<footer class="plancard-pie"><button type="button" class="btn ${x.destacado ? "btn-primary" : ""}" data-st-pedir="${esc(x.id)}" ${pend ? "disabled" : ""}>${x.precio > (p.precio || 0) ? "Mejorar a " : "Cambiar a "}${esc(x.nombre)}</button></footer>` : "";
+      return tarjetaPlanSt(x, { actual: es, accion });
+    }).join("")}</div>
+    <p class="note">Los cambios de plan los aprueba Assistant. Al subir de plan, lo nuevo se activa en cuanto se aprueba. Si bajas a un plan con menos secciones, tus datos se guardan y vuelven a aparecer si regresas.</p>`;
+  }
+  function pedirPlan(id) {
+    const x = D().planes.find(p => p.id === id); if (!x) return;
+    capa(`<form class="modal flotante st-modal" data-st-form="pedir" role="dialog" aria-modal="true" aria-labelledby="stPdT" novalidate>
+      <div class="modal-h"><h2 id="stPdT">Cambiar a ${esc(x.nombre)}</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+      <div class="modal-b st-form"><div class="plan"><span>${esc(plan().nombre)} → <b>${esc(x.nombre)}</b></span><b class="num">${dinero(x.precio)}<small style="font-size:12px;color:var(--ink-3)">/mes</small></b></div>
+        <label class="field" for="stPdNota"><span>Mensaje para Assistant (opcional)</span><textarea class="input" id="stPdNota" maxlength="240" rows="2" placeholder="Por ejemplo: queremos empezar con el bot el próximo lunes"></textarea></label>
+        <p class="err" role="alert" hidden></p></div>
+      <div class="modal-f"><button type="button" class="btn" data-cerrar>Atrás</button><button type="submit" class="btn btn-primary">Enviar solicitud</button></div>
+      <input type="hidden" id="stPdPlan" value="${esc(id)}"></form>`);
+  }
+
+  /* ================= Admin: planes que ofrecemos a los studios ================= */
+  function vPlanesAdmin() {
+    if (!ST.lista) { refrescar(cargarLista, true); return cargaMedica(); }
+    refrescar(cargarLista);
+    const planes = ST.planes || [], pend = ST.solicitudes || [];
+    const porPlan = id => ST.lista.filter(s => s.plan === id).length;
+    const pagan = ST.lista.filter(s => s.estado !== "pausada" && !planes.find(p => p.id === s.plan)?.prueba);
+    const enPrueba = ST.lista.filter(s => planes.find(p => p.id === s.plan)?.prueba);
+    const nombre = id => planes.find(p => p.id === id)?.nombre || id;
+    const top = planes.filter(p => !p.prueba).sort((a, b) => porPlan(b.id) - porPlan(a.id))[0];
+    return `<div class="head"><div><div class="eyebrow">Studio</div><h1>Planes</h1></div><button type="button" class="btn btn-primary" data-st-plan-edit="">${ICON.mas}Nuevo plan</button></div>
+    ${pend.length ? `<section class="panel"><div class="panel-h"><h2>Solicitudes de cambio de plan</h2><span class="chip warn">${pend.length} pendiente${pend.length > 1 ? "s" : ""}</span></div><div class="rows">${pend.map(o => `<div class="row st-fila st-socio">
+        <span class="avatar" style="--c:var(--accent)">${esc(iniciales(o.studio))}</span>
+        <span class="who"><b>${esc(o.studio)}</b><small>${esc(nombre(o.de))} → <b style="display:inline">${esc(nombre(o.a))}</b> · ${esc(fechaHora(o.fecha))}${o.nota ? " · “" + esc(o.nota) + "”" : ""}</small></span>
+        <span class="st-acc"><button type="button" class="btn btn-sm" data-st-sol="${esc(o.id)}" data-si="0">Rechazar</button><button type="button" class="btn btn-sm btn-primary" data-st-sol="${esc(o.id)}" data-si="1">Aprobar</button></span></div>`).join("")}</div></section>` : ""}
+    <div class="kpis st-kpis">
+      <div class="panel kpi"><span>Ingreso mensual</span><b class="num">${dinero(pagan.reduce((n, s) => n + Number(s.cuota || 0), 0))}</b><small>${pagan.length} studio${pagan.length === 1 ? "" : "s"} pagando</small></div>
+      <div class="panel kpi"><span>En prueba gratis</span><b class="num">${enPrueba.length}</b><small>${enPrueba.filter(s => s.pruebaHasta && s.pruebaHasta <= addDays(hoy(), 2)).length} terminan en 2 días o menos</small></div>
+      <div class="panel kpi"><span>Plan más contratado</span><b style="font-size:22px">${esc(top && porPlan(top.id) ? top.nombre : "—")}</b><small>por número de studios</small></div>
+      <div class="panel kpi"><span>Solicitudes</span><b class="num">${pend.length}</b><small>cambios por aprobar</small></div>
+    </div>
+    <div class="planes">${planes.map(p => tarjetaPlanSt(p, { accion: `<footer class="plancard-pie"><span class="note">${porPlan(p.id)} studio${porPlan(p.id) === 1 ? "" : "s"}</span><button type="button" class="btn btn-sm" data-st-plan-edit="${esc(p.id)}">Editar</button></footer>` })).join("")}</div>`;
+  }
+  function formPlanSt(id) {
+    const p = id ? ST.planes.find(x => x.id === id) : { nombre: "", precio: 0, lema: "", activo: true, destacado: false, modulos: { reservas: true, socios: true, paquetes: true }, topes: { maestros: 0, clases: 0, socios: 0, cuentas: 2 }, incluye: [], excluye: [] };
+    const M = p.modulos || {}, T = p.topes || {}, usado = id && ST.lista.some(s => s.plan === id);
+    const chk = (k, txt, on) => `<label class="opc"><input type="checkbox" id="stPl_${k}" ${on ? "checked" : ""}><span>${txt}</span></label>`;
+    const tope = (k, txt) => `<label class="field" for="stPlT_${k}"><span>${txt}</span><input class="input" id="stPlT_${k}" type="number" min="0" max="100000" value="${esc(T[k] || 0)}"></label>`;
+    capa(`<form class="modal st-modal st-modal-ancho" data-st-form="plan" role="dialog" aria-modal="true" aria-labelledby="stPlT" novalidate>
+      <div class="modal-h"><h2 id="stPlT">${id ? `Editar ${esc(p.nombre)}` : "Nuevo plan para studios"}</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+      <div class="modal-b st-form st-dos">
+        <div class="st-col">
+          <div class="grid2"><label class="field" for="stPlNom"><span>Nombre</span><input class="input" id="stPlNom" maxlength="40" value="${esc(p.nombre)}" placeholder="Reservas"></label>
+            <label class="field" for="stPlPre"><span>${p.prueba ? "Duración (días)" : "Precio mensual (MXN)"}</span><input class="input" id="stPlPre" type="number" min="0" max="100000" value="${esc(p.prueba ? p.dias || 14 : p.precio)}"></label></div>
+          <label class="field" for="stPlLema"><span>Frase corta</span><input class="input" id="stPlLema" maxlength="110" value="${esc(p.lema || "")}" placeholder="Para qué studio es, en una línea"></label>
+          <div class="field"><span>Secciones que incluye</span><div class="opciones">${chk("reservas", "Reservas, socios y paquetes", M.reservas)}${chk("socios", "Solo registro de socios", M.socios && !M.reservas)}${chk("whatsapp", "Bot de WhatsApp", M.whatsapp)}${chk("reportes", "Reportes del mes", M.reportes)}</div></div>
+          <div class="field"><span>Topes (0 = sin límite)</span><div class="grid2">${tope("maestros", "Maestros activos")}${tope("clases", "Clases activas")}${tope("socios", "Socios")}${tope("cuentas", "Cuentas del equipo")}</div></div>
+          <div class="opciones">${chk("destacado", "Marcar como recomendado", p.destacado)}${chk("activo", "Visible para los studios", p.activo !== false)}</div>
+        </div>
+        <div class="st-col">
+          <label class="field" for="stPlInc"><span>Incluye (uno por renglón)</span><textarea class="input" id="stPlInc" maxlength="1200" rows="6">${esc((p.incluye || []).join("\n"))}</textarea></label>
+          <label class="field" for="stPlExc"><span>No incluye (uno por renglón)</span><textarea class="input" id="stPlExc" maxlength="1200" rows="5">${esc((p.excluye || []).join("\n"))}</textarea></label>
+          <p class="err" role="alert" hidden></p>
+        </div></div>
+      <div class="modal-f">${id && !p.prueba && !usado ? `<button type="button" class="btn btn-danger" data-st-plan-borrar="${esc(id)}" style="margin-right:auto">Eliminar plan</button>` : ""}<button type="button" class="btn" data-cerrar>Atrás</button><button type="submit" class="btn btn-primary">${id ? "Guardar plan" : "Crear plan"}</button></div>
+      <input type="hidden" id="stPlId" value="${esc(id || "")}"></form>`, { fijo: true });
+  }
+
+  /* ================= Admin: plan y pagos de un studio ================= */
+  function panelPlanAdmin() {
+    const s = studio(), p = plan(), e = suscripcion(s, p), planes = ST.planes?.length ? ST.planes : D().planes || [];
+    const pagos = (s.pagos || []).slice(0, 4), base = s.proximoPago && s.proximoPago > hoy() ? s.proximoPago : hoy();
+    return `<section class="panel panel-b st-form st-datos">
+      <div class="st-tit"><h2>Plan y pagos</h2><span class="chip ${e.cls}">${esc(e.txt)}</span></div>
+      <div class="grid3"><label class="field" for="stAdPlan"><span>Plan</span><select class="input" id="stAdPlan">${planes.map(x => `<option value="${esc(x.id)}" ${x.id === s.plan ? "selected" : ""}>${esc(x.nombre)} · ${x.precio ? dinero(x.precio) : "gratis"}</option>`).join("")}</select></label>
+        <div class="field"><span>${p.prueba ? "Prueba hasta" : "Próximo pago"}</span><b class="num st-dato">${(p.prueba ? s.pruebaHasta : s.proximoPago) ? esc(fechaCorta(p.prueba ? s.pruebaHasta : s.proximoPago)) : "—"}</b></div>
+        <div class="field"><span>Mensualidad</span><b class="num st-dato">${dinero(s.cuota || 0)}</b></div></div>
+      ${pagos.length ? `<div class="st-mini">${pagos.map(g => `<div class="st-mini-f"><span><b class="num">${dinero(g.monto)}</b><small>${esc(fechaHora(g.fecha))} · ${esc(METODOS[g.metodo] || g.metodo)}${g.referencia ? ` · ${esc(g.referencia)}` : ""} · cubre hasta ${esc(fechaCorta(g.periodoHasta))}</small></span><span class="chip neu">${esc(g.plan)}</span></div>`).join("")}</div>` : `<p class="note" style="margin:0">Aún no hay pagos registrados.</p>`}
+      <div class="st-botones"><button type="button" class="btn" data-st-cambiar-plan>Aplicar plan</button>${p.prueba ? "" : `<button type="button" class="btn btn-primary" data-st-pago data-base="${base}">Registrar pago</button>`}</div>
+    </section>`;
+  }
+  function formPago(base) {
+    const s = studio();
+    capa(`<form class="modal flotante st-modal" data-st-form="pago" role="dialog" aria-modal="true" aria-labelledby="stPgT" novalidate>
+      <div class="modal-h"><div><h2 id="stPgT">Registrar pago</h2><small class="note">${esc(s.nombre)} · plan ${esc(plan().nombre)}</small></div><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+      <div class="modal-b st-form">
+        <div class="grid2"><label class="field" for="stPgMonto"><span>Monto</span><input class="input" id="stPgMonto" type="number" min="1" value="${esc(s.cuota || plan().precio || "")}"></label>
+          <label class="field" for="stPgRef"><span>Referencia</span><input class="input" id="stPgRef" maxlength="40" autocomplete="off" placeholder="Opcional"></label></div>
+        <div class="field"><span>Forma de pago</span><span class="seg" role="group" aria-label="Forma de pago" id="stPgMet">${Object.entries(METODOS).map(([k, t]) => `<button type="button" data-st-seg="${k}" aria-pressed="${k === "transferencia"}">${t}</button>`).join("")}</span></div>
+        <p class="note" style="margin:0">El próximo pago pasa del ${esc(fechaCorta(base))} al ${esc(fechaCorta(addMonths(base, 1)))}.</p>
+        <p class="err" role="alert" hidden></p></div>
+      <div class="modal-f"><button type="button" class="btn" data-cerrar>Atrás</button><button type="submit" class="btn btn-primary">Registrar pago</button></div></form>`);
+  }
+
+  /* ================= Colores de la empresa ================= */
+  function panelColores() {
+    const guardada = studio().paleta || null, vista = ST.previa !== undefined ? ST.previa : guardada;
+    const actual = vista?.preset || "terracota", propio = actual === "propia" ? vista.acento : (vista?.acento || "#C2410C");
+    const cambio = JSON.stringify(vista) !== JSON.stringify(guardada);
+    return `<section class="panel panel-b st-form st-datos">
+      <div><h2 style="margin:0">${esStudio() ? "Colores de tu studio" : "Colores del studio"}</h2><p class="note" style="margin:4px 0 0">De fábrica, Studio es terracota. ${esStudio() ? "Elige el color de tu marca" : "Elige el color de su marca"} y se aplica a botones, menú y avisos, en claro y en oscuro.</p></div>
+      <div class="st-paletas" role="group" aria-label="Color">${PALETAS.map(([k, n, h]) => `<button type="button" class="st-color" data-st-color="${k}" data-hex="${h}" aria-pressed="${actual === k}"><i style="background:${h}"></i><span>${n}</span></button>`).join("")}
+        <label class="st-color st-propio" aria-pressed="${actual === "propia"}"><input type="color" id="stColorPropio" value="${esc(propio)}"><span>Propio</span></label></div>
+      <div class="st-botones">${cambio ? `<button type="button" class="btn" data-st-color-deshacer>Deshacer</button>` : ""}<button type="button" class="btn btn-primary" data-st-color-guardar ${cambio ? "" : "disabled"}>Guardar colores</button></div>
+    </section>`;
+  }
+  /* El color elegido se ve de una vez en toda la página; si no se guarda, se pierde al salir de Mi studio */
+  function verColor(p) { ST.previa = p; aplicarPaleta(p); const y = scrollY; render(); scrollTo(0, y); }
+
   /* ================= Mi studio ================= */
   function vStudio() {
     const s = studio(), pol = politica(), adm = esAdmin();
@@ -332,13 +634,13 @@
       <div class="grid2"><label class="field" for="stStTel"><span>Teléfono</span><input class="input num" id="stStTel" maxlength="20" inputmode="tel" value="${esc(s.telefono || "")}"></label>
         <label class="field" for="stStDir"><span>Dirección</span><input class="input" id="stStDir" maxlength="160" value="${esc(s.direccion || "")}"></label></div>
       <label class="field" for="stStDesc"><span>Descripción</span><textarea class="input" id="stStDesc" maxlength="400" rows="2">${esc(s.descripcion || "")}</textarea></label>
-      <div class="grid${adm ? "3" : "2"}"><label class="field" for="stStHoras"><span>Cancelar sin perder la clase (horas antes)</span><input class="input" id="stStHoras" type="number" min="0" max="72" value="${esc(pol.horasCancelar)}"></label>
-        <label class="field" for="stStDias"><span>Reservar con anticipación (días)</span><input class="input" id="stStDias" type="number" min="1" max="60" value="${esc(pol.diasAnticipacion)}"></label>
-        ${adm ? `<label class="field" for="stStCuota"><span>Cuota mensual</span><input class="input" id="stStCuota" type="number" min="0" value="${esc(s.cuota || 0)}"></label>` : ""}</div>
-      ${adm ? "" : `<p class="note" style="margin:0">WhatsApp: ${s.botClave ? `<span class="chip ok">Conectado</span>` : `<span class="chip neu">Sin línea</span>`}</p>`}
+      ${tiene("reservas") ? `<div class="grid2"><label class="field" for="stStHoras"><span>Cancelar sin perder la clase (horas antes)</span><input class="input" id="stStHoras" type="number" min="0" max="72" value="${esc(pol.horasCancelar)}"></label>
+        <label class="field" for="stStDias"><span>Reservar con anticipación (días)</span><input class="input" id="stStDias" type="number" min="1" max="60" value="${esc(pol.diasAnticipacion)}"></label></div>` : ""}
+      ${adm || !tiene("whatsapp") ? "" : `<p class="note" style="margin:0">WhatsApp: ${s.botClave ? `<span class="chip ok">Conectado</span>` : `<span class="chip neu">Sin línea</span>`}</p>`}
       <p class="err" id="stStErr" role="alert" hidden></p>
       <div style="display:flex;justify-content:flex-end;gap:8px">${adm ? `<button type="button" class="btn ${s.estado === "pausada" ? "" : "btn-danger"}" data-st-pausar>${s.estado === "pausada" ? "Reactivar studio" : "Pausar studio"}</button>` : ""}<button type="submit" class="btn btn-primary">Guardar</button></div>
-    </form>`;
+    </form>
+    ${adm ? panelPlanAdmin() : ""}${panelColores()}`;
   }
 
   /* ================= Admin: studios registrados ================= */
@@ -350,7 +652,7 @@
     <section class="panel"><div class="rows">${ST.lista.length ? ST.lista.map(s => `<div class="row st-fila st-socio">
         <span class="avatar" style="--c:var(--accent)">${esc(iniciales(s.nombre))}</span>
         <span class="who"><b>${esc(s.nombre)}</b><small>${esc(GIROS[s.giro] || "Studio")} · ${s.maestros} maestro${s.maestros === 1 ? "" : "s"} · ${s.clases} clases · ${s.socios} socios · ${s.botClave ? `WhatsApp “${esc(s.botClave)}”` : "sin WhatsApp"}</small></span>
-        <span class="st-acc"><span class="chip ${s.estado === "pausada" ? "bad" : "ok"}">${s.estado === "pausada" ? "Pausado" : "Activo"}</span><button type="button" class="btn btn-sm" data-st-cuentas="${esc(s.id)}">Cuentas (${s.cuentas.length})</button><button type="button" class="btn btn-sm btn-primary" data-st-abrir="${esc(s.id)}">Abrir</button></span></div>`).join("")
+        <span class="st-acc">${insignia((ST.planes || []).find(p => p.id === s.plan) || { id: s.plan, nombre: s.plan })}${(e => `<span class="chip ${e.cls}">${esc(e.txt)}</span>`)(suscripcion(s, (ST.planes || []).find(p => p.id === s.plan)))}<button type="button" class="btn btn-sm" data-st-cuentas="${esc(s.id)}">Cuentas (${s.cuentas.length})</button><button type="button" class="btn btn-sm btn-primary" data-st-abrir="${esc(s.id)}">Abrir</button></span></div>`).join("")
       : `<div class="empty"><b>Aún no hay studios</b>Registra el primero; después le creas su cuenta y ellos dan de alta a sus maestros y su horario.</div>`}</div></section>`;
   }
   function formNuevoStudio() {
@@ -360,7 +662,7 @@
         <div class="grid2"><label class="field" for="stNsNom"><span>Nombre</span><input class="input" id="stNsNom" maxlength="80" placeholder="Ritmo Studio"></label>
           <label class="field" for="stNsGiro"><span>Giro</span><select class="input" id="stNsGiro">${Object.entries(GIROS).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></label></div>
         <div class="grid2"><label class="field" for="stNsTel"><span>Teléfono</span><input class="input num" id="stNsTel" maxlength="20" inputmode="tel"></label>
-          <label class="field" for="stNsCuota"><span>Cuota mensual</span><input class="input" id="stNsCuota" type="number" min="0" value="0"></label></div>
+          <label class="field" for="stNsPlan"><span>Plan</span><select class="input" id="stNsPlan">${(ST.planes || []).filter(p => p.activo || p.prueba).map(p => `<option value="${esc(p.id)}" ${p.prueba ? "selected" : ""}>${esc(p.nombre)} · ${p.prueba ? `${p.dias || 14} días gratis` : `${dinero(p.precio)}/mes`}</option>`).join("")}</select></label></div>
         <label class="field" for="stNsDir"><span>Dirección</span><input class="input" id="stNsDir" maxlength="160"></label>
         <label class="field" for="stNsClave"><span>Línea de WhatsApp (clave)</span><input class="input mono" id="stNsClave" maxlength="40" placeholder="Se llena al conectar su número"></label>
         <p class="err" id="stNsErr" role="alert" hidden></p></div>
@@ -398,9 +700,36 @@
       return;
     }
     if (ds.stDia) { ST.dia = ds.stDia; return render(); }
+    if (ds.stMes) { ST.mes = ds.stMes; return render(); }
+    if (ds.stPedir) return pedirPlan(ds.stPedir);
+    if (ds.stSolCancelar) return hacer(() => enviar("POST", `/studio/solicitudes/${encodeURIComponent(ds.stSolCancelar)}/cancelar`, {}, "Cancelando…"), "Solicitud cancelada");
+    if (ds.stSol) {
+      const si = ds.si === "1", o = (ST.solicitudes || []).find(x => x.id === ds.stSol);
+      return confirmarSeguro({ titulo: si ? "Aprobar cambio de plan" : "Rechazar cambio de plan", peligro: !si, ok: si ? "Aprobar" : "Rechazar", cancelar: "Atrás",
+        html: `<p style="margin:0">${esc(o?.studio || "")}${si ? " cambia de plan desde hoy y su mensualidad se ajusta al precio nuevo." : " conserva su plan actual."}</p>` },
+        async () => { await Store.api("POST", `/studio/solicitudes/${encodeURIComponent(ds.stSol)}/resolver`, { aprobar: si }, { texto: "Guardando…" }); await cargarLista(); toast(si ? "Cambio aprobado" : "Solicitud rechazada"); render(); });
+    }
+    if (ds.stPlanEdit !== undefined) return formPlanSt(ds.stPlanEdit);
+    if (ds.stPlanBorrar) return confirmarSeguro({ titulo: "Eliminar plan", peligro: true, ok: "Eliminar", cancelar: "Atrás", html: `<p style="margin:0">Ningún studio lo tiene contratado.</p>` },
+      async () => { await Store.api("DELETE", `/studio/planes/${encodeURIComponent(ds.stPlanBorrar)}`, undefined, { texto: "Eliminando…" }); await cargarLista(); cerrarCapa(); toast("Plan eliminado"); render(); });
+    if ("stCambiarPlan" in ds) {
+      const s = studio(), nuevo = val("#stAdPlan"), pl = (ST.planes || D().planes).find(x => x.id === nuevo);
+      if (!pl || nuevo === s.plan) return toast("Elige un plan distinto al actual.");
+      return confirmarSeguro({ titulo: `Cambiar a ${pl.nombre}`, ok: "Cambiar plan", cancelar: "Atrás",
+        html: `<p style="margin:0">${esc(s.nombre)} pasa al plan <b>${esc(pl.nombre)}</b>${pl.prueba ? ` con ${pl.dias || 14} días de prueba.` : ` y su mensualidad queda en ${dinero(pl.precio)}.`} Lo que no incluya ese plan se oculta, pero sus datos se conservan.</p>` },
+        async () => { await enviar("PUT", `/studio/doc/studios/${encodeURIComponent(s.id)}`, { data: { ...s, plan: nuevo } }, "Cambiando plan…"); toast(`Ahora tiene el plan ${pl.nombre}`); render(); });
+    }
+    if ("stPago" in ds) return formPago(ds.base);
+    if (ds.stColor) { const [k, , h] = PALETAS.find(x => x[0] === ds.stColor); return verColor(k === "terracota" ? null : { preset: k, acento: h }); }
+    if ("stColorDeshacer" in ds) return verColor(studio().paleta || null);
+    if ("stColorGuardar" in ds) {
+      const s = studio(), paleta = ST.previa === undefined ? s.paleta : ST.previa;
+      return enviar("PUT", `/studio/doc/studios/${encodeURIComponent(s.id)}`, { data: { ...s, paleta } }, "Guardando colores…")
+        .then(() => { ST.previa = undefined; toast("Colores guardados"); render(); }).catch(er => toast(er.message));
+    }
     if (ds.stPag) { ST.pag += Number(ds.stPag); return render(); }
     if ("stSalir" in ds) { ST.id = ""; ST.datos = null; ST.de = ""; S.vista = "studios"; return render(); }
-    if (ds.stAbrir) { ST.id = ds.stAbrir; ST.dia = ""; ST.pag = 0; ST.busca = ""; S.vista = "st_agenda"; return render(); }
+    if (ds.stAbrir) { ST.previa = undefined; ST.id = ds.stAbrir; ST.dia = ""; ST.pag = 0; ST.busca = ""; S.vista = "st_agenda"; return render(); }
     if (ds.stMaestro !== undefined) return formMaestro(ds.stMaestro);
     if ("stNuevo" in ds) return formNuevoStudio();
     if (ds.stCuentas) return formCuentas(ds.stCuentas);
@@ -428,6 +757,10 @@
     if (ds.stActivo) return Store.api("PUT", `/usuarios/${encodeURIComponent(ds.stActivo)}`, { activo: ds.on === "1" }, { texto: "Guardando…" })
       .then(async () => { const sid = val("#stCuStudio"); await cargarLista(); formCuentas(sid); toast("Cuenta actualizada"); }).catch(er => toast(er.message));
   });
+
+  // color propio: se prueba en vivo mientras se mueve el selector y se repinta la vista al soltarlo
+  document.addEventListener("input", e => { if (e.target.id === "stColorPropio") { ST.previa = { preset: "propia", acento: e.target.value.toUpperCase() }; aplicarPaleta(ST.previa); } });
+  document.addEventListener("change", e => { if (e.target.id === "stColorPropio") verColor({ preset: "propia", acento: e.target.value.toUpperCase() }); });
 
   document.addEventListener("input", e => {
     if (e.target.id !== "stBusca") return;
@@ -471,14 +804,28 @@
     }
     if (tipo === "studio") {
       const s = studio();
-      const data = { ...s, telefono: val("#stStTel"), direccion: val("#stStDir"), descripcion: val("#stStDesc"), politica: { horasCancelar: val("#stStHoras"), diasAnticipacion: val("#stStDias") } };
-      if (esAdmin()) Object.assign(data, { nombre: val("#stStNom"), giro: val("#stStGiro"), botClave: val("#stStClave"), cuota: val("#stStCuota") });
+      const pol = $("#stStHoras") ? { horasCancelar: val("#stStHoras"), diasAnticipacion: val("#stStDias") } : s.politica;
+      const data = { ...s, telefono: val("#stStTel"), direccion: val("#stStDir"), descripcion: val("#stStDesc"), politica: pol };
+      if (esAdmin()) Object.assign(data, { nombre: val("#stStNom"), giro: val("#stStGiro"), botClave: val("#stStClave") });
       return enviar("PUT", `/studio/doc/studios/${encodeURIComponent(s.id)}`, { data }, "Guardando…").then(() => { toast("Datos guardados"); render(); })
         .catch(er => { err.textContent = er.message; err.hidden = false; });
     }
+    if (tipo === "pedir") return hacer(() => enviar("POST", "/studio/solicitudes", { a: val("#stPdPlan"), nota: val("#stPdNota") }, "Enviando…"), "Solicitud enviada a Assistant", err);
+    if (tipo === "pago") return hacer(() => enviar("POST", "/studio/pagos", { monto: val("#stPgMonto"), metodo: segValor("#stPgMet"), referencia: val("#stPgRef") }, "Registrando pago…"), "Pago registrado", err);
+    if (tipo === "plan") {
+      const pid = val("#stPlId") || (norm(val("#stPlNom")).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "plan").slice(0, 30);
+      const clave = val("#stPlId") ? pid : (ST.planes.some(p => p.id === "st-" + pid) ? `st-${pid}-${Date.now().toString(36).slice(-3)}` : "st-" + pid);
+      const previo = ST.planes.find(p => p.id === clave) || {};
+      const chk = k => !!$(`#stPl_${k}`)?.checked, num = k => val(`#stPlT_${k}`);
+      const data = { nombre: val("#stPlNom"), lema: val("#stPlLema"), [previo.prueba ? "dias" : "precio"]: val("#stPlPre"), orden: previo.orden ?? ST.planes.length,
+        modulos: { reservas: chk("reservas"), socios: chk("reservas") || chk("socios"), paquetes: chk("reservas"), whatsapp: chk("whatsapp"), reportes: chk("reportes") },
+        topes: { maestros: num("maestros"), clases: num("clases"), socios: num("socios"), cuentas: num("cuentas") },
+        incluye: val("#stPlInc"), excluye: val("#stPlExc"), destacado: chk("destacado"), activo: chk("activo") };
+      return hacer(async () => { await Store.api("PUT", `/studio/planes/${encodeURIComponent(clave)}`, { data }, { texto: "Guardando plan…" }); await cargarLista(); }, previo.id ? "Plan guardado" : "Plan creado", err);
+    }
     if (tipo === "nuevoStudio") {
       const sid = nuevoId("stu");
-      const data = { nombre: val("#stNsNom"), giro: val("#stNsGiro"), telefono: val("#stNsTel"), direccion: val("#stNsDir"), botClave: val("#stNsClave"), cuota: val("#stNsCuota"), estado: "activa" };
+      const data = { nombre: val("#stNsNom"), giro: val("#stNsGiro"), telefono: val("#stNsTel"), direccion: val("#stNsDir"), botClave: val("#stNsClave"), plan: val("#stNsPlan"), estado: "activa" };
       // al registrarlo se abre de una vez la ventana para crear la cuenta de su personal
       return hacer(async () => { await Store.api("PUT", `/studio/doc/studios/${sid}`, { data }, { texto: "Registrando…" }); await cargarLista(); }, "Studio registrado. Ahora crea la cuenta de su personal.", err)
         .then(ok => { if (ok !== false) formCuentas(sid); });
@@ -497,6 +844,6 @@
     inicio: () => esStudio() ? "st_agenda" : "studios",
     vista,
     nombre: () => esStudio() || abierto() ? D()?.studio?.nombre || "" : "",
-    limpiar() { Object.assign(ST, { id: "", datos: null, firma: "", de: "", lista: null, firmaLista: "", dia: "", busca: "", pag: 0 }); },
+    limpiar() { Object.assign(ST, { id: "", datos: null, firma: "", de: "", lista: null, firmaLista: "", dia: "", busca: "", pag: 0, planes: [], solicitudes: [], previa: undefined, mes: "" }); aplicarPaleta(null, true); },
   };
 })();

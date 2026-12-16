@@ -11,6 +11,7 @@ import { Rechazo } from "./rules.js";
 import { hora12 } from "./avisos.js";
 import { norm, fecha as sacarFecha, hora as sacarHora, franja as sacarFranja, siNo } from "./bot-entender.js";
 import * as R from "./studio-reglas.js";
+import { planDeStudio, tieneModulo, bloqueoStudio } from "./studio-planes.js";
 import { hoy, addDays, fromYmd, minutos, pad, limpiar, igualSeguro, randHex } from "./util.js";
 
 const DIAS_L = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -104,7 +105,9 @@ export async function registrarBotStudio(app, { envolver, enFila, enviarPush }) 
     if (!clave || !waId || !original) return res.json({ respuesta: null });
     const studio = (await q(`SELECT data FROM docs WHERE col='studios' AND data->>'botClave'=$1`, [clave])).rows[0]?.data;
     if (!studio) return res.json({ respuesta: null });
-    if (studio.estado === "pausada") return res.json({ respuesta: `Hola 👋 Por ahora no tomamos reservas por este medio.${studio.telefono ? ` Llámanos al ${studio.telefono} y con gusto te ayudamos.` : ""}` });
+    // sin el módulo de WhatsApp en su plan, o con el acceso bloqueado, el bot no toma reservas
+    const plan = await planDeStudio(studio);
+    if (studio.estado === "pausada" || !tieneModulo(plan, "whatsapp") || (await bloqueoStudio(studio))) return res.json({ respuesta: `Hola 👋 Por ahora no tomamos reservas por este medio.${studio.telefono ? ` Llámanos al ${studio.telefono} y con gusto te ayudamos.` : ""}` });
 
     const pol = R.politicaDe(studio);
     let { estado, datos } = await leerConv(waId, studio.id);

@@ -396,6 +396,29 @@ html[data-app="studio"] .tema-switch[aria-checked="true"] .ts-perilla{background
 .st-logo b{font-family:var(--f-display);font-size:38px;font-weight:800;letter-spacing:-.02em}
 .st-logo small{margin-top:4px;color:var(--ink-3);font-size:13px;font-weight:600}
 
+/* Studio: planes, reportes y colores de la empresa */
+.st-tit{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.st-tit h2{margin:0}
+.st-botones{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.st-dato{display:flex;align-items:center;min-height:44px;font-size:17px}
+.st-usos{display:grid;gap:12px;align-content:center}
+.st-tono.ok{color:var(--ok,#0E8A5F)}.st-tono.warn{color:var(--warn,#B45309)}.st-tono.bad{color:var(--bad,#B91C1C)}
+.st-fila.st-rep{grid-template-columns:86px minmax(0,1fr) minmax(120px,190px);cursor:default}
+.st-medidor{position:relative;display:flex;align-items:center;gap:10px}
+.st-medidor::before{content:"";position:absolute;left:0;right:46px;height:8px;border-radius:99px;background:var(--surface-2)}
+.st-medidor i{position:relative;z-index:1;flex:1;height:8px;border-radius:99px;background:var(--accent);transform-origin:left}
+.st-medidor b{width:36px;text-align:right;font-size:13px}
+.st-paletas{display:flex;flex-wrap:wrap;gap:8px}
+.st-color{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px 6px 6px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.st-color i{width:30px;height:30px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.st-color[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),inset 0 0 0 1px var(--accent)}
+.st-color:hover{background:var(--surface-2)}
+.st-propio input{width:30px;height:30px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
+.st-propio input::-webkit-color-swatch-wrapper{padding:0}
+.st-propio input::-webkit-color-swatch{border:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.st-propio input::-moz-color-swatch{border:0;border-radius:50%}
+@media (max-width:760px){ .st-fila.st-rep{grid-template-columns:70px minmax(0,1fr)} .st-fila.st-rep .st-medidor{grid-column:1/-1} }
+
 /* Puente Assistant ⇄ Studio (assets/studio-puente.js) */
 .ir-studio:hover{color:var(--accent);background:var(--surface-2);border-color:var(--line)}
 .ir-studio-movil{display:none}
@@ -430,3 +453,5 @@ html[data-app="studio"] .tema-switch[aria-checked="true"] .ts-perilla{background
   .st-barra .seg{margin-left:0;overflow-x:auto;max-width:100%}
   .st-form .grid3{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* En celulares angostos la tarjeta bancaria no cabe en su proporción de tarjeta: crece en alto en vez de cortarse */
+@media (max-width:420px){ .tarjeta-banco{aspect-ratio:auto;min-height:200px} }

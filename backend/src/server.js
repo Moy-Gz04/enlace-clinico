@@ -21,6 +21,7 @@ import { iniciarPush, iniciarAvisos, clavePublica, enviarPush, bloqueoPorPago, h
 import { registrarBot } from "./bot.js";
 import { registrarMenu } from "./menu.js";
 import { registrarStudio } from "./studio.js";
+import { asegurarPlanesStudio, bloqueoStudio } from "./studio-planes.js";
 import { registrarBotStudio } from "./bot-studio.js";
 import { randHex, validarPassword, passwordTemporal, firmaTexto, igualSeguro, limpiar, limpiarTexto, firmar, aleatorio, hoy } from "./util.js";
 
@@ -56,7 +57,7 @@ async function bloqueoConsultorio(u) {
     const k = "studio:" + u.studio_id, c = cacheAcceso.get(k);
     if (c && c.hasta > Date.now()) return c.motivo;
     const s = u.studio_id ? await docGet("studios", u.studio_id) : null;
-    const motivo = !s ? "Tu studio ya no está registrado en Assistant." : s.estado === "pausada" ? "El acceso de tu studio está pausado. Comunícate con Assistant." : "";
+    const motivo = (await bloqueoStudio(s))?.texto || "";
     cacheAcceso.set(k, { motivo, hasta: Date.now() + 60_000 });
     return motivo;
   }
@@ -123,8 +124,13 @@ app.post("/api/auth/login", limiteLogin, envolver(async (req, res) => {
     return res.status(403).json({ error: "Tu consultorio ya no tiene el plan Administración. Pide al médico que lo renueve con Assistant." });
   }
   if (u.rol === "studio") {
-    const motivo = await bloqueoConsultorio(u);
-    if (motivo) { await bitacora(u.usuario, "Acceso negado", motivo); return res.status(403).json({ error: motivo }); }
+    const b = await bloqueoStudio(u.studio_id ? await docGet("studios", u.studio_id) : null);
+    if (b) {
+      await bitacora(u.usuario, b.pago ? "Acceso negado por falta de pago" : "Acceso negado", b.titulo);
+      if (!b.pago) return res.status(403).json({ error: b.texto });
+      const cfg = await docGet("config", "general");
+      return res.status(402).json({ error: b.texto, codigo: "pago", titulo: b.titulo, banco: cfg?.banco || null });
+    }
   }
   if (u.rol === "medico" || u.rol === "recepcion") {
     const bloqueo = bloqueoPorPago(await docGet("doctores", u.doctor_id));
@@ -395,7 +401,7 @@ await registrarBot(app, { envolver, enFila, enviarPush, destinoRecepcion });
 registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q, firmarToken, publico });
 
 /* ---------------- giro Studio: panel y bot de WhatsApp ---------------- */
-registrarStudio(app, { auth, envolver, enFila, limpiarAcceso: () => cacheAcceso.clear() });
+registrarStudio(app, { auth, envolver, enFila, enviarPush, limpiarAcceso: () => cacheAcceso.clear() });
 await registrarBotStudio(app, { envolver, enFila, enviarPush });
 
 /* ---------------- datos de prueba ---------------- */
@@ -408,6 +414,7 @@ await crearEsquema();
 if (!(await q(`SELECT 1 FROM usuarios LIMIT 1`)).rowCount) { console.log("Base vacía: cargando datos de prueba"); await sembrar(); }
 if (!(await docGet("config", "general"))) await docPut("config", "general", { id: "general", banco: { banco: "BBVA México", titular: "Assistant Servicios de Recepción, S.A.S. de C.V.", clabe: "012180001234567891", cuenta: "0123456789", tarjeta: "4152 3138 0000 0000", concepto: "Mensualidad y tu nombre" } });
 if (!(await docGet("planes", PLAN_ADMINISTRACION.id))) await docPut("planes", PLAN_ADMINISTRACION.id, PLAN_ADMINISTRACION);
+await asegurarPlanesStudio();
 for (const d of await docsDe("doctores")) if (!d.salaToken) await docPut("doctores", d.id, { ...d, salaToken: randHex(12) });
 await iniciarPush();
 iniciarAvisos();

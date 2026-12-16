@@ -12,6 +12,7 @@
 import { docsDe, docGet, docPut } from "./db.js";
 import { Rechazo } from "./rules.js";
 import { hoy, addDays, fromYmd, minutos, minutoActualMx, esFecha, esHora, limpiar, limpiarTexto, aleatorio, randHex } from "./util.js";
+import { aplicarPlan } from "./studio-planes.js";
 
 const no = (msg, status = 400) => { throw new Rechazo(msg, status); };
 const solo = (obj, claves) => Object.fromEntries(Object.entries(obj || {}).filter(([k]) => claves.includes(k)));
@@ -26,7 +27,7 @@ export const GIROS = ["pilates", "cycling", "box", "yoga", "funcional", "barre",
 export const METODOS = ["efectivo", "tarjeta", "transferencia"];
 export const OCUPA_LUGAR = ["reservada", "asistio", "falto"];
 const GASTA_CLASE = ["reservada", "asistio", "falto", "tarde"];
-export const COLECCIONES_STUDIO = ["st_clases", "st_socios", "st_paquetes", "st_compras", "st_reservas", "st_maestros"];
+export const COLECCIONES_STUDIO = ["st_clases", "st_socios", "st_paquetes", "st_compras", "st_reservas", "st_maestros", "st_solicitudes"];
 
 /* 5217711234567 / 527711234567 / "771 123 4567" → 7711234567 */
 export const telMx = t => { const d = String(t || "").replace(/\D/g, ""); return d.length > 10 && d.startsWith("52") ? d.slice(-10) : d.slice(0, 15); };
@@ -37,8 +38,8 @@ export const politicaDe = s => ({
 });
 
 export async function datosStudio(studioId) {
-  const [clases, socios, paquetes, compras, reservas, maestros] = await Promise.all(COLECCIONES_STUDIO.map(c => docsDe(c, "studioId", studioId)));
-  return { clases, socios, paquetes, compras, reservas, maestros };
+  const [clases, socios, paquetes, compras, reservas, maestros, solicitudes] = await Promise.all(COLECCIONES_STUDIO.map(c => docsDe(c, "studioId", studioId)));
+  return { clases, socios, paquetes, compras, reservas, maestros, solicitudes };
 }
 
 /* ---------------- saldo de paquetes ---------------- */
@@ -212,11 +213,29 @@ export async function anularCompra(id, { studioId, motivo, quien }) {
 /* ---------------- reglas de escritura ---------------- */
 const aSlug = s => limpiar(s, 40).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
-/* Assistant registra el studio y su línea de WhatsApp; el studio solo ajusta sus datos de contacto y su política */
+/* Colores del studio: sin paleta se usa el terracota de Studio. Se guarda el acento en hex. */
+export const PALETAS = ["terracota", "salvia", "oceano", "ciruela", "grafito", "rosa", "mostaza", "propia"];
+function limpiarPaleta(p) {
+  if (!p || typeof p !== "object") return null;
+  const preset = PALETAS.includes(p.preset) ? p.preset : null;
+  if (!preset || preset === "terracota") return null;
+  const acento = /^#[0-9a-f]{6}$/i.test(p.acento || "") ? p.acento.toUpperCase() : null;
+  if (!acento) no("El color no es válido. Usa un color como #1F6F5C.");
+  return { preset, acento };
+}
+
+/* Assistant registra el studio, su plan y su línea de WhatsApp; el studio solo ajusta sus datos de contacto, su política y sus colores */
 export async function reglaStudio(u, previo, nuevo, id) {
   const esAdmin = u.rol === "admin";
   if (!esAdmin && (!previo || u.studioId !== id)) no("Solo puedes modificar tu propio studio.", 403);
-  const s = esAdmin ? { ...(previo || {}), ...nuevo, id } : { ...previo, ...solo(nuevo, ["telefono", "direccion", "descripcion", "politica"]), id };
+  const s = esAdmin ? { ...(previo || {}), ...solo(nuevo, ["nombre", "giro", "telefono", "direccion", "descripcion", "politica", "estado", "botClave", "plan", "paleta"]), id }
+    : { ...previo, ...solo(nuevo, ["telefono", "direccion", "descripcion", "politica", "paleta"]), id };
+  s.paleta = limpiarPaleta(s.paleta);
+  if (esAdmin && (!previo || nuevo.plan !== previo.plan)) {
+    const plan = await docGet("st_planes", String(nuevo.plan || "st-prueba"));
+    if (!plan) no("Ese plan no existe.", 400);
+    aplicarPlan(s, plan);
+  }
   s.nombre = limpiar(s.nombre, 80);
   if (s.nombre.length < 3) no("Escribe el nombre del studio.");
   s.giro = GIROS.includes(s.giro) ? s.giro : "otro";
@@ -225,6 +244,7 @@ export async function reglaStudio(u, previo, nuevo, id) {
   s.descripcion = limpiarTexto(s.descripcion, 400);
   s.estado = s.estado === "pausada" ? "pausada" : "activa";
   s.cuota = Math.max(0, Number(s.cuota) || 0);
+  s.pagos = Array.isArray(previo?.pagos) ? previo.pagos : [];
   s.politica = politicaDe(s);
   if (esAdmin) {
     s.botClave = aSlug(s.botClave);

@@ -1,22 +1,27 @@
-/* Studio de ejemplo para probar el giro en local: horario, paquetes, socios con saldo y reservas.
-   Se carga solo con la base de prueba (seed.js) o a mano:  npm run demo:studio
-   Si el studio de ejemplo ya existe, lo reemplaza completo. */
+/* Studios de ejemplo para probar el giro en local. Se cargan con la base de prueba (seed.js)
+   o a mano:  npm run demo:studio   (si ya existen, se reemplazan completos)
+   - Ritmo Studio (plan Completo): horario, paquetes, socios con saldo, reservas y WhatsApp.
+   - Núcleo Pilates (plan Horario): solo clases y maestros, con sus propios colores. */
 import bcrypt from "bcryptjs";
 import { pathToFileURL } from "node:url";
 import { q, docPut, crearEsquema, tocar } from "./db.js";
-import { hoy, addDays, fromYmd, randHex, aleatorio } from "./util.js";
+import { hoy, addDays, addMonths, fromYmd, randHex, aleatorio } from "./util.js";
 import { COLECCIONES_STUDIO } from "./studio-reglas.js";
+import { asegurarPlanesStudio } from "./studio-planes.js";
 
 const ID = "stu-ritmo";
 export const USUARIO_STUDIO = { usuario: "ritmo.studio", password: "RitmoStudio#26", nombre: "Recepción Ritmo" };
+const ID_NUCLEO = "stu-nucleo";
+export const USUARIO_NUCLEO = { usuario: "nucleo.pilates", password: "NucleoPilates#26", nombre: "Recepción Núcleo" };
 
 export async function sembrarStudio() {
   const t = hoy();
-  await q(`DELETE FROM docs WHERE col = ANY($1) AND data->>'studioId'=$2`, [COLECCIONES_STUDIO, ID]);
-  await q(`DELETE FROM usuarios WHERE studio_id=$1`, [ID]);
+  await asegurarPlanesStudio();
+  await q(`DELETE FROM docs WHERE col = ANY($1) AND data->>'studioId' = ANY($2)`, [COLECCIONES_STUDIO, [ID, ID_NUCLEO]]);
+  await q(`DELETE FROM usuarios WHERE studio_id = ANY($1)`, [[ID, ID_NUCLEO]]);
 
   await docPut("studios", ID, { id: ID, nombre: "Ritmo Studio", giro: "pilates", telefono: "771 555 2040", direccion: "Blvd. Felipe Ángeles 1200, local 4, Pachuca, Hgo.",
-    descripcion: "Pilates reformer, cycling y box en grupos pequeños.", estado: "activa", cuota: 1490, botClave: "ritmo",
+    descripcion: "Pilates reformer, cycling y box en grupos pequeños.", estado: "activa", plan: "st-completo", cuota: 1390, proximoPago: addDays(t, 18), pagos: [], botClave: "ritmo",
     politica: { horasCancelar: 12, diasAnticipacion: 14 }, creado: new Date().toISOString(), ejemplo: true });
 
   const maestros = [
@@ -81,12 +86,34 @@ export async function sembrarStudio() {
 
   await q(`INSERT INTO usuarios (id,usuario,rol,studio_id,nombre,hash) VALUES ($1,$2,'studio',$3,$4,$5)`,
     ["usr-" + randHex(6), USUARIO_STUDIO.usuario, ID, USUARIO_STUDIO.nombre, await bcrypt.hash(USUARIO_STUDIO.password, 12)]);
+  await sembrarNucleo(t);
   await tocar();
+}
+
+/* Un studio de puro pilates con el plan Horario: no vende paquetes ni toma reservas, solo ordena su horario */
+async function sembrarNucleo(t) {
+  await docPut("studios", ID_NUCLEO, { id: ID_NUCLEO, nombre: "Núcleo Pilates", giro: "pilates", telefono: "771 555 3090", direccion: "Av. Revolución 815, Pachuca, Hgo.",
+    descripcion: "Pilates mat y reformer.", estado: "activa", plan: "st-horario", cuota: 490, proximoPago: addMonths(t, 1), pagos: [], botClave: "",
+    paleta: { preset: "salvia", acento: "#3F7A5E" }, politica: { horasCancelar: 12, diasAnticipacion: 14 }, creado: new Date().toISOString(), ejemplo: true });
+  const maestros = [
+    { id: "mae-nuc-paula", nombre: "Paula Cerón", telefono: "7715553011", disciplinas: "Reformer" },
+    { id: "mae-nuc-ivan", nombre: "Iván Salgado", telefono: "7715553022", disciplinas: "Mat, Stretching" },
+  ];
+  for (const m of maestros) await docPut("st_maestros", m.id, { ...m, studioId: ID_NUCLEO, correo: "", bio: "", activo: true, creado: new Date().toISOString() });
+  const clases = [
+    { id: "cls-nuc-ref-am", nombre: "Reformer", maestroId: "mae-nuc-paula", sala: "Reformers", dias: [1, 3, 5], hora: "08:00", duracion: 55, cupo: 6 },
+    { id: "cls-nuc-ref-pm", nombre: "Reformer", maestroId: "mae-nuc-paula", sala: "Reformers", dias: [2, 4], hora: "18:30", duracion: 55, cupo: 6 },
+    { id: "cls-nuc-mat", nombre: "Mat Pilates", maestroId: "mae-nuc-ivan", sala: "Sala principal", dias: [1, 2, 3, 4, 5], hora: "19:30", duracion: 50, cupo: 14 },
+    { id: "cls-nuc-stretch", nombre: "Stretching", maestroId: "mae-nuc-ivan", sala: "Sala principal", dias: [6], hora: "10:00", duracion: 45, cupo: 14 },
+  ];
+  for (const c of clases) await docPut("st_clases", c.id, { ...c, coach: maestros.find(m => m.id === c.maestroId).nombre, studioId: ID_NUCLEO, activa: true, canceladas: [], creado: new Date().toISOString() });
+  await q(`INSERT INTO usuarios (id,usuario,rol,studio_id,nombre,hash) VALUES ($1,$2,'studio',$3,$4,$5)`,
+    ["usr-" + randHex(6), USUARIO_NUCLEO.usuario, ID_NUCLEO, USUARIO_NUCLEO.nombre, await bcrypt.hash(USUARIO_NUCLEO.password, 12)]);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await crearEsquema();
   await sembrarStudio();
-  console.log(`Studio de ejemplo listo: usuario ${USUARIO_STUDIO.usuario}, línea de WhatsApp "ritmo".`);
+  console.log(`Studios de ejemplo listos: ${USUARIO_STUDIO.usuario} (plan Completo, WhatsApp "ritmo") y ${USUARIO_NUCLEO.usuario} (plan Horario).`);
   process.exit(0);
 }

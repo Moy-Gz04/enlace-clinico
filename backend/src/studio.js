@@ -10,12 +10,13 @@ import bcrypt from "bcryptjs";
 import { q, docsDe, docGet, docPut, docDel, bitacora, tocar } from "./db.js";
 import { Rechazo } from "./rules.js";
 import * as R from "./studio-reglas.js";
-import { limpiar, validarPassword, randHex, hoy, addDays } from "./util.js";
+import * as P from "./studio-planes.js";
+import { limpiar, limpiarTexto, validarPassword, randHex, hoy, addDays, addMonths } from "./util.js";
 
 const USUARIO_RE = /^[a-z0-9._-]{4,32}$/;
 const ID_RE = /^[A-Za-z0-9_-]{3,40}$/;
 
-export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) {
+export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpiarAcceso }) {
   const deStudio = (req, res, next) => req.u.rol === "studio" || req.u.rol === "admin" ? next() : res.status(403).json({ error: "Esto es solo para studios." });
   const soloAdmin = (req, res, next) => req.u.rol === "admin" ? next() : res.status(403).json({ error: "Solo Assistant puede hacer esto." });
   async function studioDe(req) {
@@ -29,10 +30,21 @@ export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) 
   /* ---------- todo lo que ve el panel del studio ---------- */
   app.get("/api/studio/estado", auth, deStudio, envolver(async (req, res) => {
     const studio = await studioDe(req);
-    const d = await R.datosStudio(studio.id);
-    const desde = addDays(hoy(), -60);
+    const [d, plan, planes, cfg] = await Promise.all([R.datosStudio(studio.id), P.planDeStudio(studio), P.planesStudio(), docGet("config", "general")]);
+    // con reportes se manda desde el día 1 de hace dos meses, para poder ver tres meses completos
+    const desde = P.tieneModulo(plan, "reportes") ? addMonths(hoy().slice(0, 8) + "01", -2) : addDays(hoy(), -60);
     res.json({
       studio,
+      plan,
+      planes: planes.filter(p => (p.activo && !p.prueba) || p.id === plan.id),
+      solicitudes: d.solicitudes.sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 5),
+      banco: cfg?.banco || null,
+      uso: {
+        maestros: d.maestros.filter(m => m.activo !== false).length,
+        clases: d.clases.filter(c => c.activa !== false).length,
+        socios: d.socios.length,
+        cuentas: (await q(`SELECT count(*)::int n FROM usuarios WHERE studio_id=$1`, [studio.id])).rows[0].n,
+      },
       hoy: hoy(),
       clases: d.clases,
       maestros: d.maestros,
@@ -49,7 +61,8 @@ export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) 
     const cuentas = (await q(`SELECT id,usuario,nombre,activo,debe_cambiar,ultimo_acceso,studio_id FROM usuarios WHERE rol='studio' ORDER BY usuario`)).rows;
     const conteo = (await q(`SELECT data->>'studioId' sid, col, count(*)::int n FROM docs WHERE col IN ('st_socios','st_clases','st_maestros') GROUP BY 1,2`)).rows;
     const n = (sid, col) => conteo.find(x => x.sid === sid && x.col === col)?.n || 0;
-    res.json({ studios: studios.sort((a, b) => a.nombre.localeCompare(b.nombre)).map(s => ({ ...s, socios: n(s.id, "st_socios"), clases: n(s.id, "st_clases"), maestros: n(s.id, "st_maestros"),
+    const [planes, solicitudes, cfg] = await Promise.all([P.planesStudio(), docsDe("st_solicitudes"), docGet("config", "general")]);
+    res.json({ planes, banco: cfg?.banco || null, solicitudes: solicitudes.filter(o => o.estado === "pendiente").sort((a, b) => a.fecha.localeCompare(b.fecha)), studios: studios.sort((a, b) => a.nombre.localeCompare(b.nombre)).map(s => ({ ...s, socios: n(s.id, "st_socios"), clases: n(s.id, "st_clases"), maestros: n(s.id, "st_maestros"),
       cuentas: cuentas.filter(c => c.studio_id === s.id).map(c => ({ id: c.id, usuario: c.usuario, nombre: c.nombre, activo: c.activo, debeCambiar: c.debe_cambiar, ultimoAcceso: c.ultimo_acceso })) })) });
   }));
 
@@ -72,9 +85,12 @@ export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) 
     const regla = R.REGLAS_STUDIO[col];
     if (!regla) return res.status(404).json({ error: "No encontrado." });
     const studio = await studioDe(req);
+    if (col === "st_socios") await P.exigirModulo(studio, "socios");
+    if (col === "st_paquetes") await P.exigirModulo(studio, "paquetes");
     const data = await enStudio(studio, async () => {
       const previo = await docGet(col, id);
       const data = await regla(req.u, previo, cuerpo, id, studio.id);
+      await P.revisarTope(col, previo, data, studio);
       await docPut(col, id, data);
       // las clases guardan el nombre del maestro: si cambió, se corrige en todas las suyas
       if (col === "st_maestros" && previo && previo.nombre !== data.nombre)
@@ -116,30 +132,30 @@ export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) 
 
   /* ---------- reservas ---------- */
   app.post("/api/studio/reservar", auth, deStudio, envolver(async (req, res) => {
-    const studio = await studioDe(req), b = req.body || {};
+    const studio = await studioDe(req), b = req.body || {}; await P.exigirModulo(studio, "reservas");
     const r = await enStudio(studio, () => R.reservar({ studioId: studio.id, claseId: b.claseId, fecha: b.fecha, socioId: b.socioId, via: "panel", quien: req.u.usuario }));
     await bitacora(req.u.usuario, "Reserva de clase", `${r.reserva.folio} · ${r.reserva.socio} · ${r.reserva.clase} ${r.reserva.fecha} ${r.reserva.hora}`);
     res.json({ data: r.reserva });
   }));
   app.post("/api/studio/reservas/:id/cancelar", auth, deStudio, envolver(async (req, res) => {
-    const studio = await studioDe(req), b = req.body || {};
+    const studio = await studioDe(req), b = req.body || {}; await P.exigirModulo(studio, "reservas");
     const devolver = typeof b.devolver === "boolean" ? b.devolver : null;
     const r = await enStudio(studio, () => R.cancelarReserva(req.params.id, { studioId: studio.id, quien: req.u.usuario, devolver, motivo: b.motivo }));
     await bitacora(req.u.usuario, "Reserva cancelada", `${r.folio} · ${r.socio}${r.devuelta ? "" : " · clase descontada"}`);
     res.json({ data: r });
   }));
   app.post("/api/studio/reservas/:id/asistencia", auth, deStudio, envolver(async (req, res) => {
-    const studio = await studioDe(req);
+    const studio = await studioDe(req); await P.exigirModulo(studio, "reservas");
     const r = await enStudio(studio, () => R.marcarAsistencia(req.params.id, { studioId: studio.id, estado: req.body?.estado, quien: req.u.usuario }));
     res.json({ data: r });
   }));
   app.post("/api/studio/checkin", auth, deStudio, envolver(async (req, res) => {
-    const studio = await studioDe(req);
+    const studio = await studioDe(req); await P.exigirModulo(studio, "reservas");
     const r = await enStudio(studio, () => R.checkin(req.body?.codigo, { studioId: studio.id, quien: req.u.usuario }));
     res.json({ data: r });
   }));
   app.post("/api/studio/sesiones/cancelar", auth, deStudio, envolver(async (req, res) => {
-    const studio = await studioDe(req), b = req.body || {};
+    const studio = await studioDe(req), b = req.body || {}; await P.exigirModulo(studio, "reservas");
     const { clase, afectadas } = await enStudio(studio, () => R.cancelarSesion({ studioId: studio.id, claseId: b.claseId, fecha: b.fecha, motivo: b.motivo, quien: req.u.usuario }));
     await bitacora(req.u.usuario, "Clase cancelada", `${clase.nombre} ${b.fecha} · ${afectadas.length} reservas devueltas`);
     res.json({ afectadas: afectadas.length });
@@ -147,7 +163,7 @@ export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) 
 
   /* ---------- venta de paquetes ---------- */
   app.post("/api/studio/compras", auth, deStudio, envolver(async (req, res) => {
-    const studio = await studioDe(req), b = req.body || {};
+    const studio = await studioDe(req), b = req.body || {}; await P.exigirModulo(studio, "paquetes");
     const c = await enStudio(studio, () => R.venderPaquete({ studioId: studio.id, socioId: b.socioId, paqueteId: b.paqueteId, metodo: b.metodo, referencia: b.referencia, inicio: b.inicio, quien: req.u.usuario }));
     await bitacora(req.u.usuario, "Paquete vendido", `${c.folio} · ${c.socio} · ${c.nombre}`);
     res.json({ data: c });
@@ -167,10 +183,105 @@ export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) 
     const v = validarPassword(password); if (v) return res.status(400).json({ error: "Contraseña temporal: " + v });
     if (nombre.length < 3) return res.status(400).json({ error: "Escribe el nombre de quien usará la cuenta." });
     if ((await q(`SELECT 1 FROM usuarios WHERE usuario=$1`, [usuario])).rowCount) return res.status(409).json({ error: "Ese usuario ya existe." });
-    if ((await q(`SELECT count(*)::int n FROM usuarios WHERE studio_id=$1`, [studio.id])).rows[0].n >= 5) return res.status(409).json({ error: "El studio ya tiene 5 cuentas." });
+    const maxCuentas = await P.topeCuentas(studio);
+    if ((await q(`SELECT count(*)::int n FROM usuarios WHERE studio_id=$1`, [studio.id])).rows[0].n >= maxCuentas) return res.status(409).json({ error: `Su plan incluye ${maxCuentas} cuenta${maxCuentas === 1 ? "" : "s"} y ya las tiene.` });
     await q(`INSERT INTO usuarios (id,usuario,rol,studio_id,nombre,hash,debe_cambiar) VALUES ($1,$2,'studio',$3,$4,$5,TRUE)`, ["usr-" + randHex(6), usuario, studio.id, nombre, await bcrypt.hash(password, 12)]);
     await bitacora(req.u.usuario, "Cuenta de studio creada", `@${usuario} · ${studio.nombre}`);
     await tocar();
     res.json({ ok: true });
+  }));
+
+  /* ---------- planes que Assistant ofrece a los studios ---------- */
+  app.put("/api/studio/planes/:id", auth, soloAdmin, envolver(async (req, res) => {
+    const id = String(req.params.id);
+    if (!ID_RE.test(id)) return res.status(400).json({ error: "Clave de plan no válida." });
+    const previo = await docGet("st_planes", id);
+    const p = P.reglaPlanStudio(previo, req.body?.data || {}, id);
+    if (p.destacado) for (const o of await docsDe("st_planes")) if (o.id !== id && o.destacado) await docPut("st_planes", o.id, { ...o, destacado: false });
+    await docPut("st_planes", id, p);
+    limpiarAcceso();
+    await bitacora(req.u.usuario, previo ? "Plan de studio actualizado" : "Plan de studio creado", p.nombre);
+    res.json({ data: p });
+  }));
+  app.delete("/api/studio/planes/:id", auth, soloAdmin, envolver(async (req, res) => {
+    const p = await docGet("st_planes", String(req.params.id));
+    if (!p) return res.json({ ok: true });
+    if (p.prueba) return res.status(409).json({ error: "La prueba gratis no se elimina; ocúltala si no la quieres ofrecer." });
+    const n = (await docsDe("studios", "plan", p.id)).length;
+    if (n) return res.status(409).json({ error: `${n} studio${n > 1 ? "s lo tienen" : " lo tiene"} contratado. Cámbialos de plan u oculta este.` });
+    await docDel("st_planes", p.id, p);
+    await bitacora(req.u.usuario, "Plan de studio eliminado", p.nombre);
+    res.json({ ok: true });
+  }));
+
+  /* ---------- cambio de plan: el studio lo pide y Assistant lo aprueba ---------- */
+  app.post("/api/studio/solicitudes", auth, deStudio, envolver(async (req, res) => {
+    if (req.u.rol !== "studio") return res.status(403).json({ error: "Solo el studio puede pedir un cambio de plan." });
+    const studio = await studioDe(req);
+    const o = await enStudio(studio, async () => {
+      if ((await docsDe("st_solicitudes", "studioId", studio.id)).some(x => x.estado === "pendiente")) throw new Rechazo("Ya tienes una solicitud pendiente.", 409);
+      const plan = await docGet("st_planes", String(req.body?.a || ""));
+      if (!plan || !plan.activo || plan.prueba) throw new Rechazo("Ese plan no está disponible.", 400);
+      if (plan.id === studio.plan) throw new Rechazo("Ya tienes ese plan.", 409);
+      const o = { id: "sol-" + randHex(6), studioId: studio.id, studio: studio.nombre, de: studio.plan, a: plan.id, nota: limpiarTexto(req.body?.nota, 240), estado: "pendiente", fecha: new Date().toISOString(), por: req.u.usuario };
+      await docPut("st_solicitudes", o.id, o);
+      return o;
+    });
+    await bitacora(req.u.usuario, "Solicitud de cambio de plan (studio)", `${studio.nombre} → ${o.a}`);
+    enviarPush({ rol: "admin" }, { titulo: "Un studio quiere cambiar de plan", texto: studio.nombre, etiqueta: "st-sol-" + o.id }).catch(() => {});
+    res.json({ data: o });
+  }));
+  app.post("/api/studio/solicitudes/:id/cancelar", auth, deStudio, envolver(async (req, res) => {
+    const studio = await studioDe(req);
+    await enStudio(studio, async () => {
+      const o = await docGet("st_solicitudes", String(req.params.id));
+      if (!o || o.studioId !== studio.id) throw new Rechazo("Esa solicitud no existe.", 404);
+      if (o.estado !== "pendiente") throw new Rechazo("Esa solicitud ya se resolvió.", 409);
+      await docPut("st_solicitudes", o.id, { ...o, estado: "cancelada", resuelta: new Date().toISOString(), por: req.u.usuario });
+    });
+    res.json({ ok: true });
+  }));
+  app.post("/api/studio/solicitudes/:id/resolver", auth, soloAdmin, envolver(async (req, res) => {
+    const o = await docGet("st_solicitudes", String(req.params.id));
+    if (!o) return res.status(404).json({ error: "Esa solicitud no existe." });
+    const aprobar = req.body?.aprobar === true;
+    const r = await enFila(`studio:${o.studioId}`, async () => {
+      const actual = await docGet("st_solicitudes", o.id);
+      if (actual.estado !== "pendiente") throw new Rechazo("Esa solicitud ya se resolvió.", 409);
+      const s = await docGet("studios", o.studioId), plan = await docGet("st_planes", o.a);
+      if (aprobar && (!s || !plan)) throw new Rechazo("El studio o el plan ya no existen.", 409);
+      if (aprobar) {
+        P.aplicarPlan(s, plan);
+        if (s.estado === "pausada") s.estado = "activa";
+        await docPut("studios", s.id, s);
+      }
+      await docPut("st_solicitudes", o.id, { ...actual, estado: aprobar ? "aprobada" : "rechazada", resuelta: new Date().toISOString(), resolvio: req.u.usuario });
+      return { s, plan };
+    });
+    limpiarAcceso();
+    await bitacora(req.u.usuario, aprobar ? "Cambio de plan aprobado (studio)" : "Cambio de plan rechazado (studio)", `${o.studio} → ${r.plan?.nombre || o.a}`);
+    res.json({ ok: true });
+  }));
+
+  /* ---------- mensualidad: Assistant registra el pago y recorre un mes la fecha ---------- */
+  app.post("/api/studio/pagos", auth, soloAdmin, envolver(async (req, res) => {
+    const studio = await studioDe(req), b = req.body || {};
+    const s = await enStudio(studio, async () => {
+      const s = await docGet("studios", studio.id), plan = await P.planDeStudio(s);
+      if (plan.prueba) throw new Rechazo("Está en prueba gratis. Primero cámbialo a un plan pagado.", 409);
+      const monto = Math.round(Math.max(0, Number(b.monto) || 0) * 100) / 100;
+      if (!monto) throw new Rechazo("Escribe el monto del pago.");
+      const metodo = R.METODOS.includes(b.metodo) ? b.metodo : "transferencia";
+      const base = s.proximoPago && s.proximoPago > hoy() ? s.proximoPago : hoy();
+      const periodoHasta = addMonths(base, 1);
+      s.pagos = [{ id: "pag-" + randHex(5), fecha: new Date().toISOString(), monto, metodo, referencia: limpiar(b.referencia, 40), plan: plan.nombre, periodoAnterior: s.proximoPago || null, periodoHasta, por: req.u.usuario }, ...(s.pagos || [])].slice(0, 36);
+      s.proximoPago = periodoHasta;
+      if (s.estado === "pausada") s.estado = "activa";
+      await docPut("studios", s.id, s);
+      return s;
+    });
+    limpiarAcceso();
+    await bitacora(req.u.usuario, "Pago de studio registrado", `${s.nombre} · $${s.pagos[0].monto} · hasta ${s.proximoPago}`);
+    res.json({ data: s });
   }));
 }
