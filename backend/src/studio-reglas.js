@@ -26,7 +26,7 @@ export const GIROS = ["pilates", "cycling", "box", "yoga", "funcional", "barre",
 export const METODOS = ["efectivo", "tarjeta", "transferencia"];
 export const OCUPA_LUGAR = ["reservada", "asistio", "falto"];
 const GASTA_CLASE = ["reservada", "asistio", "falto", "tarde"];
-export const COLECCIONES_STUDIO = ["st_clases", "st_socios", "st_paquetes", "st_compras", "st_reservas"];
+export const COLECCIONES_STUDIO = ["st_clases", "st_socios", "st_paquetes", "st_compras", "st_reservas", "st_maestros"];
 
 /* 5217711234567 / 527711234567 / "771 123 4567" → 7711234567 */
 export const telMx = t => { const d = String(t || "").replace(/\D/g, ""); return d.length > 10 && d.startsWith("52") ? d.slice(-10) : d.slice(0, 15); };
@@ -37,8 +37,8 @@ export const politicaDe = s => ({
 });
 
 export async function datosStudio(studioId) {
-  const [clases, socios, paquetes, compras, reservas] = await Promise.all(COLECCIONES_STUDIO.map(c => docsDe(c, "studioId", studioId)));
-  return { clases, socios, paquetes, compras, reservas };
+  const [clases, socios, paquetes, compras, reservas, maestros] = await Promise.all(COLECCIONES_STUDIO.map(c => docsDe(c, "studioId", studioId)));
+  return { clases, socios, paquetes, compras, reservas, maestros };
 }
 
 /* ---------------- saldo de paquetes ---------------- */
@@ -238,10 +238,17 @@ const futurasActivas = async (claseId) => (await docsDe("st_reservas", "claseId"
 
 export async function reglaClase(u, previo, nuevo, id, studioId) {
   if (previo && previo.studioId !== studioId) no("Esa clase no es de tu studio.", 403);
-  const c = { ...(previo || {}), ...solo(nuevo, ["nombre", "coach", "sala", "dias", "hora", "duracion", "cupo", "activa"]), id, studioId };
+  const c = { ...(previo || {}), ...solo(nuevo, ["nombre", "maestroId", "sala", "dias", "hora", "duracion", "cupo", "activa"]), id, studioId };
   c.nombre = limpiar(c.nombre, 40);
   if (c.nombre.length < 2) no("Escribe el nombre de la clase.");
-  c.coach = limpiar(c.coach, 60);
+  /* El nombre del maestro se copia a la clase (coach) para que el bot y las reservas lo muestren sin otra consulta */
+  c.maestroId = limpiar(c.maestroId, 40) || null;
+  if (c.maestroId) {
+    const m = await docGet("st_maestros", c.maestroId);
+    if (!m || m.studioId !== studioId) no("Ese maestro no es de tu studio.");
+    if (m.activo === false && c.maestroId !== previo?.maestroId) no(`${m.nombre} está inactivo; actívalo o elige a otro maestro.`);
+    c.coach = m.nombre;
+  } else c.coach = "";
   c.sala = limpiar(c.sala, 40);
   c.dias = [...new Set((Array.isArray(c.dias) ? c.dias : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort();
   if (!c.dias.length) no("Elige al menos un día.");
@@ -291,11 +298,30 @@ export async function reglaPaquete(u, previo, nuevo, id, studioId) {
   return p;
 }
 
-export const REGLAS_STUDIO = { st_clases: reglaClase, st_socios: reglaSocio, st_paquetes: reglaPaquete };
+export async function reglaMaestro(u, previo, nuevo, id, studioId) {
+  if (previo && previo.studioId !== studioId) no("Ese maestro no es de tu studio.", 403);
+  const m = { ...(previo || {}), ...solo(nuevo, ["nombre", "telefono", "correo", "disciplinas", "bio", "activo"]), id, studioId };
+  m.nombre = limpiar(m.nombre, 60);
+  if (m.nombre.length < 3) no("Escribe el nombre del maestro.");
+  m.telefono = telMx(m.telefono);
+  if (m.telefono && m.telefono.length !== 10) no("El teléfono debe tener 10 dígitos.");
+  m.correo = limpiar(m.correo, 80);
+  m.disciplinas = limpiar(m.disciplinas, 80);
+  m.bio = limpiarTexto(m.bio, 300);
+  m.activo = m.activo !== false;
+  if (!previo) m.creado = ahora();
+  return m;
+}
+
+export const REGLAS_STUDIO = { st_clases: reglaClase, st_socios: reglaSocio, st_paquetes: reglaPaquete, st_maestros: reglaMaestro };
 
 /* Lo que ya tiene historial no se borra: se desactiva */
 export async function revisarBorrado(col, previo) {
   if (col === "st_clases" && (await docsDe("st_reservas", "claseId", previo.id)).length) no("Esta clase ya tiene reservas. Desactívala en lugar de eliminarla.", 409);
+  if (col === "st_maestros") {
+    const n = (await docsDe("st_clases", "maestroId", previo.id)).length;
+    if (n) no(`Da ${n} clase${n > 1 ? "s" : ""}. Asígnale${n > 1 ? "s" : ""} otro maestro o desactívalo en lugar de eliminarlo.`, 409);
+  }
   if (col === "st_paquetes" && (await docsDe("st_compras", "paqueteId", previo.id)).length) no("Este paquete ya se vendió. Desactívalo en lugar de eliminarlo.", 409);
   if (col === "st_socios" && ((await docsDe("st_compras", "socioId", previo.id)).length || (await docsDe("st_reservas", "socioId", previo.id)).length)) no("Este socio ya tiene compras o reservas, así que su historial se conserva.", 409);
 }

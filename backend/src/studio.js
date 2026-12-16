@@ -1,5 +1,5 @@
 /* =====================================================================
-   API del giro Studio. La usan dos tipos de cuenta:
+   API de Studio (studio.html, apartado propio como Menü). La usan dos tipos de cuenta:
    - studio: el personal del studio; solo ve y cambia lo de su studio.
    - admin:  Assistant; registra studios, crea sus cuentas y puede operar
              cualquier studio mandando ?studio=<id> (o studioId en el cuerpo).
@@ -35,6 +35,7 @@ export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) 
       studio,
       hoy: hoy(),
       clases: d.clases,
+      maestros: d.maestros,
       paquetes: d.paquetes,
       socios: d.socios.map(s => ({ ...s, saldo: R.saldoSocio(s.id, d.compras, d.reservas) })),
       compras: d.compras.map(c => { const r = R.restantes(c, d.reservas); return { ...c, restantes: r === Infinity ? null : r }; }),
@@ -46,9 +47,9 @@ export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) 
   app.get("/api/studio/lista", auth, soloAdmin, envolver(async (req, res) => {
     const studios = await docsDe("studios");
     const cuentas = (await q(`SELECT id,usuario,nombre,activo,debe_cambiar,ultimo_acceso,studio_id FROM usuarios WHERE rol='studio' ORDER BY usuario`)).rows;
-    const conteo = (await q(`SELECT data->>'studioId' sid, col, count(*)::int n FROM docs WHERE col IN ('st_socios','st_clases') GROUP BY 1,2`)).rows;
+    const conteo = (await q(`SELECT data->>'studioId' sid, col, count(*)::int n FROM docs WHERE col IN ('st_socios','st_clases','st_maestros') GROUP BY 1,2`)).rows;
     const n = (sid, col) => conteo.find(x => x.sid === sid && x.col === col)?.n || 0;
-    res.json({ studios: studios.sort((a, b) => a.nombre.localeCompare(b.nombre)).map(s => ({ ...s, socios: n(s.id, "st_socios"), clases: n(s.id, "st_clases"),
+    res.json({ studios: studios.sort((a, b) => a.nombre.localeCompare(b.nombre)).map(s => ({ ...s, socios: n(s.id, "st_socios"), clases: n(s.id, "st_clases"), maestros: n(s.id, "st_maestros"),
       cuentas: cuentas.filter(c => c.studio_id === s.id).map(c => ({ id: c.id, usuario: c.usuario, nombre: c.nombre, activo: c.activo, debeCambiar: c.debe_cambiar, ultimoAcceso: c.ultimo_acceso })) })) });
   }));
 
@@ -72,8 +73,12 @@ export function registrarStudio(app, { auth, envolver, enFila, limpiarAcceso }) 
     if (!regla) return res.status(404).json({ error: "No encontrado." });
     const studio = await studioDe(req);
     const data = await enStudio(studio, async () => {
-      const data = await regla(req.u, await docGet(col, id), cuerpo, id, studio.id);
+      const previo = await docGet(col, id);
+      const data = await regla(req.u, previo, cuerpo, id, studio.id);
       await docPut(col, id, data);
+      // las clases guardan el nombre del maestro: si cambió, se corrige en todas las suyas
+      if (col === "st_maestros" && previo && previo.nombre !== data.nombre)
+        for (const c of await docsDe("st_clases", "maestroId", id)) await docPut("st_clases", c.id, { ...c, coach: data.nombre });
       return data;
     });
     res.json({ data });

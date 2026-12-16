@@ -5,26 +5,36 @@ import bcrypt from "bcryptjs";
 import { pathToFileURL } from "node:url";
 import { q, docPut, crearEsquema, tocar } from "./db.js";
 import { hoy, addDays, fromYmd, randHex, aleatorio } from "./util.js";
+import { COLECCIONES_STUDIO } from "./studio-reglas.js";
 
 const ID = "stu-ritmo";
 export const USUARIO_STUDIO = { usuario: "ritmo.studio", password: "RitmoStudio#26", nombre: "Recepción Ritmo" };
 
 export async function sembrarStudio() {
   const t = hoy();
-  await q(`DELETE FROM docs WHERE col IN ('st_clases','st_socios','st_paquetes','st_compras','st_reservas') AND data->>'studioId'=$1`, [ID]);
+  await q(`DELETE FROM docs WHERE col = ANY($1) AND data->>'studioId'=$2`, [COLECCIONES_STUDIO, ID]);
   await q(`DELETE FROM usuarios WHERE studio_id=$1`, [ID]);
 
   await docPut("studios", ID, { id: ID, nombre: "Ritmo Studio", giro: "pilates", telefono: "771 555 2040", direccion: "Blvd. Felipe Ángeles 1200, local 4, Pachuca, Hgo.",
     descripcion: "Pilates reformer, cycling y box en grupos pequeños.", estado: "activa", cuota: 1490, botClave: "ritmo",
     politica: { horasCancelar: 12, diasAnticipacion: 14 }, creado: new Date().toISOString(), ejemplo: true });
 
-  const clases = [
-    { id: "cls-reformer-am", nombre: "Reformer", coach: "Ana Ríos", sala: "Sala 1", dias: [1, 3, 5], hora: "07:00", duracion: 50, cupo: 8 },
-    { id: "cls-reformer-pm", nombre: "Reformer", coach: "Ana Ríos", sala: "Sala 1", dias: [2, 4], hora: "19:00", duracion: 50, cupo: 8 },
-    { id: "cls-mat", nombre: "Mat Pilates", coach: "Lucía Ortega", sala: "Sala 2", dias: [2, 4, 6], hora: "09:00", duracion: 50, cupo: 12 },
-    { id: "cls-cycling", nombre: "Cycling", coach: "Diego Mora", sala: "Sala bici", dias: [1, 2, 3, 4, 5], hora: "18:00", duracion: 45, cupo: 15 },
-    { id: "cls-box", nombre: "Box", coach: "Raúl Téllez", sala: "Sala 2", dias: [1, 3, 6], hora: "20:00", duracion: 60, cupo: 10 },
+  const maestros = [
+    { id: "mae-ana", nombre: "Ana Ríos", telefono: "7715551010", disciplinas: "Reformer, Mat", bio: "Instructora certificada en pilates clásico." },
+    { id: "mae-lucia", nombre: "Lucía Ortega", telefono: "7715551020", disciplinas: "Mat Pilates, Barre", bio: "" },
+    { id: "mae-diego", nombre: "Diego Mora", telefono: "7715551030", disciplinas: "Cycling", bio: "" },
+    { id: "mae-raul", nombre: "Raúl Téllez", telefono: "7715551040", disciplinas: "Box, Funcional", bio: "" },
   ];
+  for (const m of maestros) await docPut("st_maestros", m.id, { ...m, studioId: ID, correo: "", activo: true, creado: new Date().toISOString() });
+  const nombreDe = id => maestros.find(m => m.id === id).nombre;
+
+  const clases = [
+    { id: "cls-reformer-am", nombre: "Reformer", maestroId: "mae-ana", sala: "Sala 1", dias: [1, 3, 5], hora: "07:00", duracion: 50, cupo: 8 },
+    { id: "cls-reformer-pm", nombre: "Reformer", maestroId: "mae-ana", sala: "Sala 1", dias: [2, 4], hora: "19:00", duracion: 50, cupo: 8 },
+    { id: "cls-mat", nombre: "Mat Pilates", maestroId: "mae-lucia", sala: "Sala 2", dias: [2, 4, 6], hora: "09:00", duracion: 50, cupo: 12 },
+    { id: "cls-cycling", nombre: "Cycling", maestroId: "mae-diego", sala: "Sala bici", dias: [1, 2, 3, 4, 5], hora: "18:00", duracion: 45, cupo: 15 },
+    { id: "cls-box", nombre: "Box", maestroId: "mae-raul", sala: "Sala 2", dias: [1, 3, 6], hora: "20:00", duracion: 60, cupo: 10 },
+  ].map(c => ({ ...c, coach: nombreDe(c.maestroId) }));
   for (const c of clases) await docPut("st_clases", c.id, { ...c, studioId: ID, activa: true, canceladas: [], creado: new Date().toISOString() });
 
   const paquetes = [
