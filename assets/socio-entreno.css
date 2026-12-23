@@ -1,0 +1,80 @@
+/* Portal de socios · MODO ENTRENO (socio-entreno.js). Pantalla completa, pensada para usarse con una mano entre series. */
+body.wo-abierto{overflow:hidden}
+.wo{position:fixed;inset:0;z-index:80;overflow-y:auto;overscroll-behavior:contain;background:
+  radial-gradient(120% 60% at 50% -10%,color-mix(in srgb,var(--accent) 22%,transparent),transparent 60%),var(--bg);
+  padding:max(14px,env(safe-area-inset-top,0px)) 14px max(28px,env(safe-area-inset-bottom,0px))}
+.wo-in{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.wo-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wo-reloj{font-family:var(--f-mono,ui-monospace,monospace);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.wo-barra{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.wo-barra i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 65%,#fff),var(--accent));transition:width .35s}
+.wo-eb{margin:0;font-size:12px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+.wo-nombre{margin:0;font-family:var(--f-display);font-size:30px;line-height:1.1;letter-spacing:-.02em}
+.wo-mut{margin:0;color:var(--ink-2);font-size:14px}
+.wo-warn{color:var(--warn,#B7791F);font-weight:700}
+.wo .num{font-variant-numeric:tabular-nums}
+.wo-fila{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wo-puntos{display:flex;gap:5px}
+.wo-puntos i{width:11px;height:11px;border-radius:50%;background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line)}
+.wo-puntos i.ok{background:var(--accent);box-shadow:none}
+.wo-puntos i.ya{box-shadow:inset 0 0 0 2px var(--accent)}
+.wo-chips{display:flex;flex-wrap:wrap;gap:6px}
+.wo-chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 12px;border-radius:99px;font-size:13px;font-weight:600;cursor:pointer}
+.wo-chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.wo-obj{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.wo-cuatro{grid-template-columns:1fr 1fr}
+.wo-caja{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--line);text-align:left;color:var(--ink);font-size:14px}
+.wo-caja small{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+.wo-caja b{font-family:var(--f-display);font-size:20px;font-variant-numeric:tabular-nums}
+.wo-caja ul{margin:6px 0 0;padding-left:18px}
+.wo-caja .pr,.pr{color:var(--accent)}
+.wo-fila.wo-caja{flex-direction:row;align-items:center}
+.wo-sug{align-self:flex-start;padding:6px 12px;border-radius:99px;background:var(--surface-2);font-size:13px;font-weight:700;color:var(--ink-2)}
+.wo-sug.up{background:var(--accent-soft);color:var(--accent)}
+.wo-sug.down{background:var(--warn-soft,#FBEFD5);color:var(--warn,#B7791F)}
+.wo-lbl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:var(--ink-2)}
+.wo-lbl em{font-style:normal;font-weight:500;color:var(--ink-3)}
+.wo-paso{display:grid;grid-template-columns:56px 1fr 56px;gap:8px}
+.wo-paso button{min-height:56px;border-radius:16px;border:1px solid var(--line);background:var(--surface);font-size:28px;font-weight:700;color:var(--ink);cursor:pointer}
+.wo-paso button:active{background:var(--accent-soft)}
+.wo-paso .input{min-height:56px;text-align:center;font-family:var(--f-display);font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.wo .btn.wo-xl{min-height:58px;font-size:18px;font-weight:800;border-radius:18px;width:100%}
+.wo .btn{width:auto}
+.wo .btn.wo-xl,.wo-in>.btn{width:100%}
+.wo-links{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.wo-links .btn{flex:1 1 auto}
+.wo-mini{font-size:13px;color:var(--ink-2)}
+.wo-nota{font-size:14px}
+.wo-ring{position:relative;width:min(260px,70vw);aspect-ratio:1;margin:6px auto}
+.wo-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.wo-ring circle{fill:none;stroke-width:6}
+.wo-ring .bg{stroke:var(--surface-2)}
+.wo-ring .fg{stroke:var(--accent);stroke-linecap:round;transition:stroke-dashoffset .25s linear;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--accent) 60%,transparent))}
+.wo-ring b{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--f-display);font-size:clamp(40px,14vw,60px);font-variant-numeric:tabular-nums}
+.wo-ring small{position:absolute;left:0;right:0;bottom:24%;text-align:center;color:var(--ink-3);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.wo-tbl{width:100%;border-collapse:collapse;font-size:13px}
+.wo-tbl td{padding:6px 4px;border-top:1px solid var(--line);vertical-align:top}
+.wo-tbl td:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.wo-tbl small{color:var(--ink-3)}
+.wo-lista{display:flex;flex-direction:column;gap:8px}
+.wo-ej{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;border:0;background:none;padding:0;text-align:left;color:var(--ink);cursor:pointer}
+.wo-ej b{font-family:inherit;font-size:15px}
+.wo-ej small{font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--ink-3)}
+button.wo-caja.wo-ej{padding:12px 14px;border:1px solid var(--line);background:var(--surface)}
+.wo-mov{display:flex;gap:4px;flex:none}
+.wo-modal{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end;justify-content:center;background:rgba(8,10,10,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.wo-hoja{width:min(520px,100%);max-height:88dvh;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:20px 16px max(20px,env(safe-area-inset-bottom,0px));border-radius:26px 26px 0 0;background:var(--surface);border:1px solid var(--line);animation:wo-sube .22s cubic-bezier(.2,.8,.2,1)}
+.wo-hoja h3{margin:0;font-family:var(--f-display);font-size:20px}
+@keyframes wo-sube{from{transform:translateY(40px);opacity:0}}
+.wo-flash::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:95;background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--accent) 45%,transparent),transparent 65%);animation:wo-destello .8s ease-out forwards}
+@keyframes wo-destello{from{opacity:1}to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.wo-flash::after,.wo-hoja{animation:none}.wo-ring .fg,.wo-barra i{transition:none}}
+
+/* tarjeta de inicio en «Mi rutina › Entrenar» */
+.en-inicio{display:flex;flex-direction:column;gap:10px;background:linear-gradient(150deg,color-mix(in srgb,var(--accent) 20%,var(--glass,var(--surface))),var(--glass-2,var(--surface)));border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.en-inicio p{margin:0}
+.en-inicio .btn{width:100%;min-height:54px;font-size:17px;font-weight:800}
+.en-meso{margin:0;font-size:12.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.en-historial{width:100%;border-collapse:collapse;font-size:13.5px}
+.en-historial th{padding:6px 4px;text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.en-historial td{padding:9px 4px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}

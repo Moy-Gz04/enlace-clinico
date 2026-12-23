@@ -20,6 +20,12 @@ import { sembrar } from "./seed.js";
 import { iniciarPush, iniciarAvisos, clavePublica, enviarPush, bloqueoPorPago, hora12 } from "./avisos.js";
 import { registrarBot } from "./bot.js";
 import { registrarMenu } from "./menu.js";
+import { registrarStudio } from "./studio.js";
+import { registrarSuscripcionAdmin } from "./studio-suscripcion.js";
+import { asegurarPlanesStudio, bloqueoStudio } from "./studio-planes.js";
+import { numerarSocios, asegurarSlugs } from "./studio-reglas.js";
+import { registrarPortalSocios } from "./portal-socios.js";
+import { registrarBotStudio } from "./bot-studio.js";
 import { randHex, validarPassword, passwordTemporal, firmaTexto, igualSeguro, limpiar, limpiarTexto, firmar, aleatorio, hoy } from "./util.js";
 
 for (const k of ["DATABASE_URL", "JWT_SECRET", "TICKET_SECRET"]) {
@@ -35,6 +41,7 @@ app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: (o, cb) => cb(null, !o || ORIGENES.includes(o)), methods: ["GET", "POST", "PUT", "DELETE"], allowedHeaders: ["Content-Type", "Authorization"], exposedHeaders: ["X-Token"], maxAge: 600 }));
 app.use(express.json({ limit: "12mb" }));
+app.use("/api", (req, res, next) => { res.set("Cache-Control", "no-store"); next(); });   // nada de lo privado queda guardado en cachés del navegador o de proxys
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 const limiteLogin = rateLimit({ windowMs: 15 * 60_000, limit: 25, standardHeaders: true, legacyHeaders: false, message: { error: "Demasiados intentos. Espera unos minutos." } });
 
@@ -42,7 +49,7 @@ const envolver = fn => (req, res) => fn(req, res).catch(e => {
   if (e instanceof Rechazo) return res.status(e.status).json({ error: e.message });
   console.error(e); res.status(500).json({ error: "Ocurrió un error en el servidor. Intenta de nuevo." });
 });
-const publico = u => ({ id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, nombre: u.nombre, debeCambiar: u.debe_cambiar });
+const publico = u => ({ id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, studioId: u.studio_id || null, nombre: u.nombre, debeCambiar: u.debe_cambiar });
 /* "Recuérdame": la sesión aguanta 30 días (claim r); sin él, 8 h */
 const firmarToken = (u, recordar = false) => jwt.sign({ sub: u.id, v: u.sesion_ver, ...(recordar ? { r: 1 } : {}) }, process.env.JWT_SECRET, { expiresIn: recordar ? "30d" : "8h" });
 
@@ -50,6 +57,14 @@ const firmarToken = (u, recordar = false) => jwt.sign({ sub: u.id, v: u.sesion_v
    petición, no solo al entrar; el resultado se guarda 1 minuto y se borra cuando cambia un médico. */
 const cacheAcceso = new Map();
 async function bloqueoConsultorio(u) {
+  if (u.rol === "studio") {
+    const k = "studio:" + u.studio_id, c = cacheAcceso.get(k);
+    if (c && c.hasta > Date.now()) return c.motivo;
+    const s = u.studio_id ? await docGet("studios", u.studio_id) : null;
+    const motivo = (await bloqueoStudio(s))?.texto || "";
+    cacheAcceso.set(k, { motivo, hasta: Date.now() + 60_000 });
+    return motivo;
+  }
   if (u.rol !== "medico" && u.rol !== "recepcion") return "";
   const k = u.rol + ":" + u.doctor_id, c = cacheAcceso.get(k);
   if (c && c.hasta > Date.now()) return c.motivo;
@@ -70,7 +85,7 @@ async function auth(req, res, next) {
     if (motivo) return res.status(401).json({ error: motivo, codigo: "bloqueo" });
     // sesión deslizante: mientras se use, el token se renueva cada hora (la inactividad la controla la app)
     if (Date.now() / 1000 - (p.iat || 0) > 3600) res.set("X-Token", firmarToken(u, !!p.r));
-    req.u = { id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, debeCambiar: u.debe_cambiar, recordar: !!p.r };
+    req.u = { id: u.id, usuario: u.usuario, rol: u.rol, doctorId: u.doctor_id, studioId: u.studio_id || null, debeCambiar: u.debe_cambiar, recordar: !!p.r };
     // con contraseña temporal solo se permite cambiarla
     if (u.debe_cambiar && !req.originalUrl.startsWith("/api/auth/")) return res.status(403).json({ error: "Primero cambia tu contraseña temporal." });
     next();
@@ -104,13 +119,23 @@ app.post("/api/auth/login", limiteLogin, envolver(async (req, res) => {
     const n = (f?.hasta ? 0 : f?.n || 0) + 1;
     if (fallos.size > 5000) fallos.clear();
     fallos.set(llave, n >= 5 ? { n: 0, hasta: Date.now() + 5 * 60000 } : { n, hasta: 0 });
-    await bitacora(usuario, "Intento de acceso fallido", !u ? "Usuario inexistente" : n >= 5 ? `Equipo bloqueado 5 min (${req.ip})` : "");
+    // si lo escrito no tiene forma de usuario (p. ej. alguien tecleó su contraseña en ese campo) no se guarda en la bitácora
+    await bitacora(USUARIO_RE.test(usuario) ? usuario : "(formato inválido)", "Intento de acceso fallido", !u ? "Usuario inexistente" : n >= 5 ? `Equipo bloqueado 5 min (${req.ip})` : "");
     return res.status(401).json({ error: "Usuario o contraseña incorrectos." });
   }
   fallos.delete(llave);
   if (u.rol === "recepcion" && !(await tieneRecepcionPropia(u.doctor_id))) {
     await bitacora(u.usuario, "Acceso negado", "El consultorio ya no tiene el plan Administración");
     return res.status(403).json({ error: "Tu consultorio ya no tiene el plan Administración. Pide al médico que lo renueve con Assistant." });
+  }
+  if (u.rol === "studio") {
+    const b = await bloqueoStudio(u.studio_id ? await docGet("studios", u.studio_id) : null);
+    if (b) {
+      await bitacora(u.usuario, b.pago ? "Acceso negado por falta de pago" : "Acceso negado", b.titulo);
+      if (!b.pago) return res.status(403).json({ error: b.texto });
+      const cfg = await docGet("config", "general");
+      return res.status(402).json({ error: b.texto, codigo: "pago", titulo: b.titulo, banco: cfg?.banco || null });
+    }
   }
   if (u.rol === "medico" || u.rol === "recepcion") {
     const bloqueo = bloqueoPorPago(await docGet("doctores", u.doctor_id));
@@ -143,6 +168,8 @@ app.post("/api/auth/password", auth, envolver(async (req, res) => {
 /* ---------------- estado: todo lo que el usuario puede ver ---------------- */
 app.get("/api/version", auth, envolver(async (req, res) => res.json({ version: await version(req.u) })));
 app.get("/api/estado", auth, envolver(async (req, res) => {
+  // el personal de un studio no ve nada de los consultorios; su panel usa /api/studio/estado
+  if (req.u.rol === "studio") return res.json({ version: await version(req.u), doctores: [], citas: [], planes: [], solicitudes: [], mensajes: [], pacientes: [], cobros: [], pagos: [], config: [], usuarios: [], bitacora: [] });
   const adm = req.u.rol === "admin", rec = req.u.rol === "recepcion", did = req.u.doctorId;
   const [doctores, citas, planes, solicitudes, mensajes, pacientes, cobros, pagos] = await Promise.all([
     adm ? docsDe("doctores") : docsDe("doctores", "id", did),
@@ -175,7 +202,7 @@ function enFila(llave, fn) {
 const CON_REVISION = ["doctores", "citas", "planes", "solicitudes", "pacientes"];
 app.put("/api/docs/:col/:id", auth, envolver(async (req, res) => {
   const { col, id } = req.params;
-  if (!COLECCIONES.includes(col) || !/^[A-Za-z0-9_-]{3,40}$/.test(id)) return res.status(404).json({ error: "No encontrado." });
+  if (req.u.rol === "studio" || !COLECCIONES.includes(col) || !/^[A-Za-z0-9_-]{3,40}$/.test(id)) return res.status(404).json({ error: "No encontrado." });
   const cuerpo = req.body?.data || {};
   const llave = col === "citas" || col === "cobros" || col === "pagos" ? `${col}:${String(cuerpo.doctorId || id)}` : `${col}:${id}`;
   const { previo, data } = await enFila(llave, async () => {
@@ -201,7 +228,7 @@ app.put("/api/docs/:col/:id", auth, envolver(async (req, res) => {
 }));
 app.delete("/api/docs/:col/:id", auth, envolver(async (req, res) => {
   const { col, id } = req.params;
-  if (!COLECCIONES.includes(col)) return res.status(404).json({ error: "No encontrado." });
+  if (req.u.rol === "studio" || !COLECCIONES.includes(col)) return res.status(404).json({ error: "No encontrado." });
   const previo = await docGet(col, id); if (!previo) return res.json({ ok: true });
   if (!puedeBorrar(req.u, col, previo)) return res.status(403).json({ error: "No puedes eliminar esto." });
   if (col === "doctores") {
@@ -249,13 +276,13 @@ app.post("/api/usuarios", auth, soloAdmin, envolver(async (req, res) => {
 }));
 app.post("/api/usuarios/:id/reset", auth, soloAdmin, envolver(async (req, res) => {
   const tmp = passwordTemporal();
-  const r = await q(`UPDATE usuarios SET hash=$2, debe_cambiar=TRUE, intentos=0, bloqueo_hasta=NULL, sesion_ver=sesion_ver+1 WHERE id=$1 AND rol IN ('medico','recepcion') RETURNING usuario`, [req.params.id, await bcrypt.hash(tmp, 12)]);
+  const r = await q(`UPDATE usuarios SET hash=$2, debe_cambiar=TRUE, intentos=0, bloqueo_hasta=NULL, sesion_ver=sesion_ver+1 WHERE id=$1 AND rol IN ('medico','recepcion','studio') RETURNING usuario`, [req.params.id, await bcrypt.hash(tmp, 12)]);
   if (!r.rowCount) return res.status(404).json({ error: "Cuenta no encontrada." });
   await bitacora(req.u.usuario, "Contraseña restablecida", `@${r.rows[0].usuario}`); await tocar();
   res.json({ usuario: r.rows[0].usuario, password: tmp });
 }));
 app.put("/api/usuarios/:id", auth, soloAdmin, envolver(async (req, res) => {
-  const r = await q(`UPDATE usuarios SET activo=$2, sesion_ver=sesion_ver+1 WHERE id=$1 AND rol IN ('medico','recepcion') RETURNING usuario, activo`, [req.params.id, !!req.body?.activo]);
+  const r = await q(`UPDATE usuarios SET activo=$2, sesion_ver=sesion_ver+1 WHERE id=$1 AND rol IN ('medico','recepcion','studio') RETURNING usuario, activo`, [req.params.id, !!req.body?.activo]);
   if (!r.rowCount) return res.status(404).json({ error: "Cuenta no encontrada." });
   await bitacora(req.u.usuario, r.rows[0].activo ? "Acceso reactivado" : "Acceso desactivado", `@${r.rows[0].usuario}`); await tocar();
   res.json({ ok: true });
@@ -378,6 +405,15 @@ app.get("/api/sala/:clave", limiteSala, envolver(async (req, res) => {
 await registrarBot(app, { envolver, enFila, enviarPush, destinoRecepcion });
 registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q, firmarToken, publico });
 
+/* ---------------- giro Studio: panel y bot de WhatsApp ---------------- */
+registrarStudio(app, { auth, envolver, enFila, enviarPush, limpiarAcceso: () => cacheAcceso.clear() });
+registrarSuscripcionAdmin(app, { auth, envolver });   // Assistant: precio y cobros de la suscripción «rutina propia» (cobro de la plataforma)
+await registrarBotStudio(app, { envolver, enFila, enviarPush, origenes: ORIGENES, apiPublica: process.env.PUBLIC_API_URL || "" });
+/* El portal tiene su propio tope: en el wifi de un studio muchos socios salen con la misma IP y no deben gastar los intentos del personal.
+   Contra adivinar contraseñas o números de socio ya hay bloqueos por cuenta y por socio dentro del portal. */
+const limiteSocios = rateLimit({ windowMs: 15 * 60_000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: "Demasiados intentos. Espera unos minutos." } });
+await registrarPortalSocios(app, { envolver, enFila, enviarPush, limiteLogin: limiteSocios, origenes: ORIGENES, apiPublica: process.env.PUBLIC_API_URL || "" });
+
 /* ---------------- datos de prueba ---------------- */
 
 
@@ -388,6 +424,9 @@ await crearEsquema();
 if (!(await q(`SELECT 1 FROM usuarios LIMIT 1`)).rowCount) { console.log("Base vacía: cargando datos de prueba"); await sembrar(); }
 if (!(await docGet("config", "general"))) await docPut("config", "general", { id: "general", banco: { banco: "BBVA México", titular: "Assistant Servicios de Recepción, S.A.S. de C.V.", clabe: "012180001234567891", cuenta: "0123456789", tarjeta: "4152 3138 0000 0000", concepto: "Mensualidad y tu nombre" } });
 if (!(await docGet("planes", PLAN_ADMINISTRACION.id))) await docPut("planes", PLAN_ADMINISTRACION.id, PLAN_ADMINISTRACION);
+await asegurarPlanesStudio();
+await numerarSocios();
+await asegurarSlugs();
 for (const d of await docsDe("doctores")) if (!d.salaToken) await docPut("doctores", d.id, { ...d, salaToken: randHex(12) });
 await iniciarPush();
 iniciarAvisos();

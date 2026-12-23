@@ -1,0 +1,32 @@
+/* Portal de socios · gimnasio: «Mi rutina» (socio-rutinas.js). Usa las variables de socio.css y el acento del studio. */
+.ru-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.ru-tabs button{border:0;background:transparent;min-height:38px;padding:6px 4px;border-radius:9px;font-weight:700;font-size:13.5px;color:var(--ink-2);cursor:pointer}
+.ru-tabs button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.ru-tabs button:focus-visible,.ru-dias button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ru-meta{margin:0;color:var(--ink-2);font-size:14px}
+.ru-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.ru-kpis>div{padding:10px 8px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);text-align:center}
+.ru-kpis b{display:block;font-family:var(--f-display);font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums}
+.ru-kpis small{display:block;color:var(--ink-2);font-size:12px}
+.ru-dias button{min-width:84px}
+.ru-dias button small{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:none;letter-spacing:0;font-size:12px}
+.ru-ejs .sp-fila{align-items:flex-start}
+.ru-ult{color:var(--accent)!important;font-weight:600}
+.ru-fila{align-items:flex-start}
+.ru-peso{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:0 0 6px}
+.ru-peso b{font-family:var(--f-display);font-size:34px;font-variant-numeric:tabular-nums}
+.ru-peso small{color:var(--ink-2);font-size:13px}
+.ru-spark{display:block;width:100%;height:64px;margin:4px 0 14px}
+.ru-tres{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.ru-dia-t{margin:16px 0 4px;font-size:15px}
+/* ventana de registro: más ancha, con scroll y texto a la izquierda */
+.sp-capa .sp-card.ru-form{width:min(460px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;text-align:left;overscroll-behavior:contain}
+.ru-ej{margin:0;padding:12px 0 0;border:0;border-top:1px solid var(--line);min-width:0}
+.ru-ej legend{float:left;width:100%;padding:0;font-weight:700}
+.ru-ej legend+*{clear:both}
+.ru-obj{display:block;margin:2px 0 8px;color:var(--ink-2);font-size:12.5px}
+.ru-series{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.ru-serie{display:grid;grid-template-columns:26px 1fr 1fr;gap:8px;align-items:center}
+.ru-n{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface-2);color:var(--ink-2);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.ru-serie .input{min-height:42px;text-align:center}
+@media (max-width:380px){.ru-tres{grid-template-columns:1fr}.ru-tabs button{font-size:12.5px}}

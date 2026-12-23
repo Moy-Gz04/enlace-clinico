@@ -279,7 +279,7 @@ function guardarSesion(){ try{ almSesion().setItem(SESION_KEY, JSON.stringify({e
 function leerSesion(){ try{ const s = JSON.parse(almSesion().getItem(SESION_KEY)||"null"); if(!s || s.exp<Date.now()) return null; return s; }catch(e){ return null; } }
 function cerrarSesion(motivo, texto){
   if(S.usuario && motivo!=="expirada"){ bitacora("Cierre de sesión", motivo||""); Notif.baja(); }
-  S.usuario=null; Store.ponerToken(null); Store.limpiar(); quitarDeAmbos(SESION_KEY);
+  S.usuario=null; Store.ponerToken(null); Store.limpiar(); window.StudioUI?.limpiar(); quitarDeAmbos(SESION_KEY);
   document.querySelectorAll(".toast").forEach(t=>t.remove());
   cerrarCapa(); pintarLogin(texto || (motivo==="inactividad" ? "Tu sesión se cerró por inactividad." : motivo==="expirada" ? "Tu sesión terminó. Vuelve a entrar." : ""));
 }
@@ -290,7 +290,7 @@ setInterval(()=>{ if(S.usuario && !leerSesion()) cerrarSesion("inactividad"); },
 /* Sincronización: cada pocos segundos se pregunta al servidor si hubo cambios
    (más seguido en Mensajes). No se repinta mientras se llena un formulario. */
 let ocupadoEscribiendo = false;
-document.addEventListener("focusin", e=>{ ocupadoEscribiendo = !!e.target.closest?.("#pq, #cajaDia, #fAgenda, #fDoc, #fPlan, #fPerfil, #fCert, #fHor, #fBloq, #fAus, #fPw, #fSol, #fAviso"); });
+document.addEventListener("focusin", e=>{ ocupadoEscribiendo = !!e.target.closest?.("#pq, #cajaDia, #fAgenda, #fDoc, #fPlan, #fPerfil, #fCert, #fHor, #fBloq, #fAus, #fPw, #fSol, #fAviso, [data-st-form]"); });
 document.addEventListener("focusout", ()=>{ ocupadoEscribiendo = false; });
 async function sondear(){
   try{
@@ -442,7 +442,19 @@ const EMPRESA = {
 };
 const LOGO_A = `<span class="logo-a" aria-hidden="true"><img class="solo-claro" src="assets/logo-a-negro.png" alt=""><img class="solo-oscuro" src="assets/logo-a-blanco.png" alt=""></span>`;
 const LOGO_COMPLETO = `<span class="logo-completo"><img class="solo-claro" src="assets/logo-negro.png" alt="Assistant · Asistentes en línea"><img class="solo-oscuro" src="assets/logo-blanco.png" alt="Assistant · Asistentes en línea"></span>`;
-const MARCA = (sub="") => `<div class="brand">${LOGO_A}<div><b class="marca-txt">ASSISTANT</b>${sub?`<small>${sub}</small>`:""}</div></div>`;
+/* La misma app sirve dos páginas: Assistant (index.html) y Studio (studio.html, <html data-app="studio">) */
+const MODO_STUDIO = document.documentElement.dataset.app==="studio";
+const LOGO_STUDIO = `<span class="st-isotipo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg></span>`;
+const MARCA = (sub="") => MODO_STUDIO
+  ? `<div class="brand">${LOGO_STUDIO}<div><b class="marca-txt">STUDIO</b>${sub?`<small>${sub}</small>`:""}</div></div>`
+  : `<div class="brand">${LOGO_A}<div><b class="marca-txt">ASSISTANT</b>${sub?`<small>${sub}</small>`:""}</div></div>`;
+/* Cada cuenta entra por su puerta: el personal de un studio por Studio; médicos y recepción por Assistant; el admin, por las dos */
+function irAPuerta(u){
+  const suya = u.rol==="studio" ? "studio" : u.rol==="admin" ? "" : "assistant";
+  if(!suya || suya===(MODO_STUDIO?"studio":"assistant")) return false;
+  location.replace(suya==="studio" ? "studio.html" : "./");
+  return true;
+}
 /* Tema: claro (blanco y negro, botones verdes) u oscuro (negro y grises, azul) */
 const TEMA_KEY = "assistant:tema";
 function temaActual(){ return document.documentElement.dataset.theme || "light"; }
@@ -509,17 +521,23 @@ function abrirLegal(clave){
 }
 document.addEventListener("click", e=>{ const b=e.target.closest("[data-legal]"); if(b) abrirLegal(b.dataset.legal); });
 
+/* Liga cruzada con el portal de socios: se sabe el studio por el último portal o panel abierto en este navegador */
+function cruceSocios(){
+  let s=""; try{ s = (localStorage.getItem("asst_ultimo_portal")||"").replace(/[^a-z0-9-]/gi,""); }catch(e){}
+  return s ? `<p class="acc-cruce">¿Eres socio del studio? <a href="socio?s=${s}">Ir al portal de socios</a></p>` : "";
+}
 function pintarLogin(aviso=""){
   $("#root").innerHTML = marcoAcceso(`
       <form class="acc-form" id="fLogin" novalidate autocomplete="on">
-        <div class="acc-logo">${LOGO_COMPLETO}</div>
-        <div class="acc-titulo"><h1>Iniciar sesión</h1></div>
+        <div class="acc-logo">${MODO_STUDIO ? `<span class="st-logo">${LOGO_STUDIO}<span><b>Studio</b><small>de Assistant</small></span></span>` : LOGO_COMPLETO}</div>
+        <div class="acc-titulo"><h1>Iniciar sesión</h1>${MODO_STUDIO ? `<p>Agenda, maestros y reservas de tu studio.</p>` : ""}</div>
         ${aviso?`<div class="err" role="alert">${esc(aviso)}</div>`:""}
         <div class="err" id="lErr" role="alert" hidden></div>
         <label class="field" for="lUser"><span>Usuario</span><input class="input" id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" required></label>
         <label class="field" for="lPass"><span>Contraseña</span><span class="pw"><input class="input" id="lPass" name="password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" id="lVer" aria-label="Mostrar contraseña">Mostrar</button></span></label>
         <button type="button" class="recordar" id="lRec" aria-pressed="${recordando()}"><span class="rec-sw" aria-hidden="true"><i></i></span><span>Recuérdame</span></button>
         <button type="submit" class="btn btn-primary acc-entrar" id="lGo">Entrar</button>
+        ${MODO_STUDIO ? cruceSocios() : ""}
         <p class="acc-ayuda-movil">¿Problemas para entrar? <span class="num">${EMPRESA.telefono}</span></p>
       </form>`);
   ojitos($("#root"));
@@ -540,6 +558,7 @@ async function entrar(ev){
     quitarDeAmbos(TOKEN_KEY); quitarDeAmbos(SESION_KEY);
     try{ if(recordar){ localStorage.setItem(RECORDAR_KEY,"1"); localStorage.setItem(USUARIO_KEY, usuario); } else { localStorage.removeItem(RECORDAR_KEY); localStorage.removeItem(USUARIO_KEY); } }catch(e){}
     Store.ponerToken(r.token); S.usuario = r.usuario; guardarSesion();
+    if(irAPuerta(r.usuario)) return;
     if(r.usuario.debeCambiar){ pintarCambio(true); return enlazarCambio(); }
     await Store.cargar({texto:"Cargando tu agenda…"}); arrancarApp();
   }catch(e){
@@ -583,19 +602,20 @@ const NAV_ADMIN = [["panel","Panel"],["agendar","Agendar"],["citas","Citas"],["m
 const NAV_DOC = [["agenda","Mis citas"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["reportes","Reportes"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
 const NAV_DOC_ADMIN = [["agenda","Mis citas"],["pacientes","Pacientes"],["caja","Caja"],["mensajes","Mensajes"],["perfil","Mi perfil"],["planes","Mi plan"],["reportes","Reportes"],["verificar","Verificar"],["cuenta","Mi cuenta"]];
 const NAV_RECEP = [["hoy","Hoy"],["agendar","Agendar"],["citas","Citas"],["pacientes","Pacientes"],["caja","Caja"],["sala","Sala de espera"],["verificar","Verificar"],["horario","Horario"],["cuenta","Mi cuenta"]];
-const navActual = () => esAdmin() ? NAV_ADMIN : esRecep() ? NAV_RECEP : (miDoctor() && tieneAdmin(miDoctor()) ? NAV_DOC_ADMIN : NAV_DOC);
+const esStudio = () => S.usuario?.rol==="studio";   // personal de un studio (studio.html, assets/studio.js)
+const navActual = () => MODO_STUDIO ? StudioUI.nav() : esAdmin() ? NAV_ADMIN : esRecep() ? NAV_RECEP : (miDoctor() && tieneAdmin(miDoctor()) ? NAV_DOC_ADMIN : NAV_DOC);
 function arrancarApp(){
-  S.vista = esAdmin() ? "panel" : esRecep() ? "hoy" : "agenda"; vistosMsg = sinLeer();
+  S.vista = MODO_STUDIO ? StudioUI.inicio() : esAdmin() ? "panel" : esRecep() ? "hoy" : "agenda"; vistosMsg = sinLeer();
   if(Notif.estado()==="activo") Notif.suscribir(false).catch(()=>{});
   $("#root").innerHTML = `
   <div class="app" id="app">
     <aside class="side" aria-label="Navegación">
-      <div class="side-head">${MARCA(esAdmin()?"Administración":esRecep()?"Recepción del consultorio":"Portal del médico")}${esAdmin()?`<button type="button" class="admins-btn" data-admins aria-label="Administradores del Sistema" title="Administradores del Sistema">${ICON.usuario}</button>`:""}</div>
+      <div class="side-head">${MARCA(esStudio()?"Panel del studio":esAdmin()?"Administración":esRecep()?"Recepción del consultorio":"Portal del médico")}${esAdmin()&&!MODO_STUDIO?`<button type="button" class="admins-btn" data-admins aria-label="Administradores del Sistema" title="Administradores del Sistema">${ICON.usuario}</button>`:""}</div>
       <nav class="nav" id="nav"></nav>
       <div class="side-foot"><div class="account-strip"><div class="userbox" id="userbox"></div><button type="button" class="utility-button account-exit" data-salir aria-label="Cerrar sesión" title="Cerrar sesión">${ICON.salir}</button></div></div>
     </aside>
     <div style="min-width:0">
-      <div class="app-tools" role="toolbar" aria-label="Preferencias"><div data-notif-box></div>${switchTema()}</div>${esAdmin()?`<button type="button" class="admins-btn admins-movil" data-admins aria-label="Equipo" title="Equipo">${ICON.usuario}</button>`:""}
+      <div class="app-tools" role="toolbar" aria-label="Preferencias"><div data-notif-box></div>${switchTema()}</div>${esAdmin()&&!MODO_STUDIO?`<button type="button" class="admins-btn admins-movil" data-admins aria-label="Equipo" title="Equipo">${ICON.usuario}</button>`:""}
       <main class="main"><div class="wrap" id="view"></div></main>
     </div>
     <nav class="tabbar" id="tabbar" aria-label="Navegación"></nav>
@@ -611,7 +631,7 @@ function pintarNav(){
   const prox = d().citas.filter(c=>c.estado==="confirmada" && c.fecha>=hoy()).length;
   $("#nav").innerHTML = items.map(([k,t])=>`<button type="button" data-v="${k}" ${S.vista===k?'aria-current="page"':""}>${ICON[k]}<span>${t}</span>${k==="mensajes"&&sinLeer()?`<span class="cnt num alerta">${sinLeer()}</span>`:k==="panel"&&esAdmin()&&d().citas.some(c=>c.avisoPendiente)?`<span class="cnt num alerta">${d().citas.filter(c=>c.avisoPendiente).length}</span>`:k==="citas"?`<span class="cnt num">${prox}</span>`:k==="medicos"?`<span class="cnt num">${d().doctores.length}</span>`:k==="planes"&&esAdmin()&&d().solicitudes.some(o=>o.estado==="pendiente")?`<span class="cnt num alerta">${d().solicitudes.filter(o=>o.estado==="pendiente").length}</span>`:""}</button>`).join("");
   // barra inferior del celular: 4 accesos principales + "Más" con el resto
-  const principales = esAdmin() ? ["panel","agendar","citas","mensajes"] : esRecep() ? ["hoy","agendar","citas","caja"] : ["agenda","mensajes","verificar","perfil"];
+  const principales = MODO_STUDIO ? StudioUI.principales() : esAdmin() ? ["panel","agendar","citas","mensajes"] : esRecep() ? ["hoy","agendar","citas","caja"] : ["agenda","mensajes","verificar","perfil"];
   const resto = items.filter(([k])=>!principales.includes(k));
   const enResto = resto.some(([k])=>k===S.vista);
   $("#tabbar").innerHTML = items.filter(([k])=>principales.includes(k)).map(([k,t])=>`<button type="button" data-v="${k}" ${S.vista===k?'aria-current="page"':""}>${ICON[k]}<span>${t}</span>${k==="mensajes"&&sinLeer()?`<i class="tab-badge num">${sinLeer()}</i>`:""}</button>`).join("")
@@ -625,7 +645,7 @@ function pintarNav(){
   document.querySelectorAll("[data-notif-box]").forEach(nb=>{ nb.innerHTML = botonNotif(); });
   const doc = miDoctor();
   const yoAdm = esAdmin() && window.AdminsUI?.yo();
-  $("#userbox").innerHTML = `${doc?avatarDe(doc):yoAdm?.foto?`<img class="avatar foto" src="${esc(yoAdm.foto)}" alt="">`:`<span class="avatar" style="--c:#10242A">${esc(iniciales(S.usuario.nombre||S.usuario.usuario))}</span>`}<div><b>${esc(doc?.nombre||S.usuario.nombre||"Recepción")}</b><small>${esRecep()&&miConsultorio()?`Recepción · ${esc(miConsultorio().nombre)}`:`@${esc(S.usuario.usuario)}`}</small></div>`;
+  $("#userbox").innerHTML = `${doc?avatarDe(doc):yoAdm?.foto?`<img class="avatar foto" src="${esc(yoAdm.foto)}" alt="">`:`<span class="avatar" style="--c:#10242A">${esc(iniciales(S.usuario.nombre||S.usuario.usuario))}</span>`}<div><b>${esc(doc?.nombre||S.usuario.nombre||"Recepción")}</b><small>${esRecep()&&miConsultorio()?`Recepción · ${esc(miConsultorio().nombre)}`:esStudio()&&StudioUI.nombre()?esc(StudioUI.nombre()):`@${esc(S.usuario.usuario)}`}</small></div>`;
 }
 
 function render(){
@@ -636,7 +656,9 @@ function render(){
   pintarNav();
   const v = $("#view");
   v.dataset.screen = S.vista;
-  if(esRecep()){
+  if(MODO_STUDIO){
+    v.innerHTML = StudioUI.vista(S.vista);
+  } else if(esRecep()){
     const me = miConsultorio();
     if(!me){ v.innerHTML = `<div class="panel empty"><b>Tu cuenta no está ligada a un consultorio</b>Pide a Assistant que revise tu cuenta.</div>`; return; }
     v.innerHTML = S.vista==="perfil" ? vistaPerfil(me, false) : ({hoy:vistaHoyRecep,agendar:vistaAgendar,citas:vistaCitas,pacientes:vistaPacientes,caja:vistaCaja,sala:vistaSala,verificar:vistaVerificar,horario:()=>vistaHorarioRecep(me),cuenta:()=>vistaCuentaRecep(me)}[S.vista]||vistaHoyRecep)();
@@ -649,7 +671,7 @@ function render(){
   }
   enlazar();
   const nuevo = $("#chatTexto"); if(nuevo){ nuevo.value = S.chatBorrador[S.chatCon||"_"]||""; autoAltura(nuevo); if(conFoco) nuevo.focus(); }
-  document.title = sinLeer() ? `(${sinLeer()}) Enlace Clínico` : "Assistant";
+  document.title = MODO_STUDIO ? (StudioUI.nombre() ? `${StudioUI.nombre()} · Studio` : "Studio") : sinLeer() ? `(${sinLeer()}) Enlace Clínico` : "Assistant";
 }
 
 /* ================= vistas ================= */
@@ -3079,6 +3101,7 @@ function enlazarAdministracion(v){
     try{
       $("#root").innerHTML = cargaMedica();
       const r = await Store.api("GET","/auth/yo"); S.usuario = r.usuario; guardarSesion();
+      if(irAPuerta(r.usuario)) return;
       if(r.usuario.debeCambiar){ pintarCambio(true); enlazarCambio(); }
       else { await Store.cargar(); arrancarApp(); }
     }catch(e){ Store.ponerToken(null); pintarLogin(e.red ? e.message : ""); }

@@ -1,0 +1,42 @@
+/* Studio · gimnasio: editor de rutinas (studio-rutinas.js) */
+.ru-diaf{display:flex;flex-direction:column;gap:8px;padding:12px;margin-bottom:10px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2)}
+.ru-diah{display:flex;gap:8px;align-items:center}
+.ru-diah .input{flex:1;min-width:0;font-weight:700}
+.ru-ejs{display:flex;flex-direction:column;gap:8px}
+.ru-ejh,.ru-ejf{display:grid;grid-template-columns:minmax(0,1fr) 62px 74px 74px 36px;gap:6px;align-items:center}
+.ru-ejh{padding:0 2px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3)}
+.ru-ejf .input{min-width:0;padding-inline:8px}
+.ru-ejf .btn{padding:0;min-width:0;height:36px}
+.ru-ejf .ru-nota{grid-column:1 / -1;font-size:13px}
+@media (max-width:520px){
+  .ru-ejh{display:none}
+  .ru-ejf{grid-template-columns:1fr 1fr 1fr 36px}
+  .ru-ejf [data-f="nombre"]{grid-column:1 / -1}
+  .ru-ejf [data-f="series"]{grid-column:1}
+  .ru-ejf .btn{grid-column:4;grid-row:2}
+}
+
+/* Marca del gimnasio (Mi studio) y caras de socios */
+.st-portadas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.st-portada{padding:0;border:2px solid var(--line);border-radius:14px;overflow:hidden;cursor:pointer;background:none;transition:transform .15s}
+.st-portada:hover{transform:translateY(-1px)}
+.st-portada[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.st-portada .gp-cover{height:58px;padding:9px 11px}
+.st-iconos{display:flex;flex-wrap:wrap;gap:8px}
+.st-icono{width:52px;height:52px;display:grid;place-items:center;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.st-icono[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.st-av-emoji{font-size:24px;background:color-mix(in srgb,var(--c) 22%,var(--surface))!important;color:inherit!important;box-shadow:inset 0 0 0 2px var(--c)}
+.st-apodo{font-weight:600;color:var(--ink-3)}
+.st-socio-h{display:flex;align-items:center;gap:12px;min-width:0}
+@media (max-width:520px){.st-portadas{grid-template-columns:repeat(2,1fr)}}
+
+/* campos del modo entreno: músculo, incremento, básico y segundos; día de la semana y cardio */
+.ru-ejx{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ru-ejx select{flex:1 1 130px;min-width:0;font-size:13px}
+.ru-inc{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2)}
+.ru-inc .input{width:62px}
+.ru-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.ru-chk input{width:17px;height:17px;accent-color:var(--accent)}
+.ru-diax{display:grid;grid-template-columns:150px 1fr;gap:8px}
+.ru-meso{padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+@media (max-width:520px){.ru-diax{grid-template-columns:1fr}}

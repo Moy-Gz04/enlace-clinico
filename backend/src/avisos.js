@@ -73,6 +73,19 @@ async function revisarPlanes() {
     await mensajeSistema(d.id, `${que} ${cuando}. Para no perder el acceso, realiza tu pago por transferencia (los datos están en "Mi plan") y envíanos tu comprobante por este chat.`);
     await enviarPush({ doctorId: d.id }, { titulo: `${que} ${cuando}`, texto: "Revisa los datos de pago en Mi plan.", vista: "planes", etiqueta: "pago-" + d.id });
   }
+  // studios: mismo aviso, por push a su personal
+  for (const s of await docsDe("studios")) {
+    if (s.estado === "pausada") continue;
+    const prueba = s.plan === "st-prueba", limite = prueba ? s.pruebaHasta : s.proximoPago;
+    if (!limite) continue;
+    const dias = Math.round((fromYmd(limite) - fromYmd(fecha)) / 864e5);
+    if (![7, 3, 0].includes(dias)) continue;
+    const clave = `${limite}:${dias}`;
+    if ((s.avisosPago || []).includes(clave)) continue;
+    await docPut("studios", s.id, { ...s, avisosPago: [...(s.avisosPago || []).slice(-20), clave] });
+    const ids = (await q(`SELECT id FROM usuarios WHERE studio_id=$1 AND activo`, [s.id])).rows.map(x => x.id);
+    if (ids.length) await enviarPush({ usuarioIds: ids }, { titulo: `${prueba ? "Tu prueba gratis" : "Tu plan"} ${dias === 0 ? "vence hoy" : `vence en ${dias} días`}`, texto: "Revisa los datos de pago en Mi plan.", vista: "st_plan", etiqueta: "st-pago-" + s.id });
+  }
 }
 export function iniciarAvisos() {
   const ciclo = async () => { try { await revisarCitas(); await revisarPlanes(); } catch (e) { console.error("avisos:", e.message); } };

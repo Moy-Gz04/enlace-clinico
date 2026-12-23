@@ -3,7 +3,8 @@
    "Restablecer datos de prueba". */
 import bcrypt from "bcryptjs";
 import { q, docPut, bitacora, tocar } from "./db.js";
-import { hoy, addDays, addMonths, randHex, aleatorio, rangoDelDia, hhmm, firmar } from "./util.js";
+import { hoy, addDays, addMonths, randHex, aleatorio, passwordTemporal, rangoDelDia, hhmm, firmar } from "./util.js";
+import { sembrarStudio } from "./studio-demo.js";
 
 /* Plan para consultorios con secretaria propia: ella opera Assistant en el lugar */
 export const PLAN_ADMINISTRACION = { id:"administracion", nombre:"Administración", precio:399, orden:4, activo:true, destacado:false,
@@ -50,9 +51,15 @@ export async function sembrar(porQuien = "sistema") {
   ];
   for (const p of PLANES_BASE) await docPut("planes", p.id, p);
   for (const d of doctores) await docPut("doctores", d.id, d);
+  /* Las contraseñas de arriba son públicas (están en el repositorio): solo se usan con SEED_DEMO=1 (equipo local).
+     En cualquier otro caso, cada cuenta nace con una contraseña aleatoria que se imprime una sola vez en la consola
+     del servidor y debe cambiarse al primer inicio de sesión. */
+  const demo = process.env.SEED_DEMO === "1";
   for (const u of USUARIOS_PRUEBA) {
-    await q(`INSERT INTO usuarios (id,usuario,rol,doctor_id,nombre,hash) VALUES ($1,$2,$3,$4,$5,$6)`,
-      ["usr-" + randHex(6), u.usuario, u.rol, u.doctorId || null, u.nombre || null, await bcrypt.hash(u.password, 12)]);
+    const pw = demo ? u.password : passwordTemporal();
+    await q(`INSERT INTO usuarios (id,usuario,rol,doctor_id,nombre,hash,debe_cambiar) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      ["usr-" + randHex(6), u.usuario, u.rol, u.doctorId || null, u.nombre || null, await bcrypt.hash(pw, 12), !demo]);
+    if (!demo) console.log(`Cuenta inicial: ${u.usuario} · contraseña temporal: ${pw}  (se pide cambiarla al entrar)`);
   }
   // citas de ejemplo en los siguientes días de consulta de cada médico
   const pacientes = [["Mariana Torres Gil","771 555 0101","34","Revisión general","Trae resultados de laboratorio. Alergia a la penicilina."],["Jorge Luis Medina","771 555 0202","52","Control de presión",""],["Sofía Ramírez Ortega","771 555 0303","6","Vacunación","Viene con su mamá; traer cartilla de vacunación."],["Ricardo Peña Soto","771 555 0404","61","Electrocardiograma","Paciente con marcapasos."],["Ana Karen Vite","771 555 0505","28","Dolor de garganta",""],["Héctor Ibarra Cruz","771 555 0606","45","Valoración cardiológica","Enviado por su médico familiar."]];
@@ -76,6 +83,7 @@ export async function sembrar(porQuien = "sistema") {
   }
   const id = "msg-"+randHex(6);
   await docPut("mensajes", id, { id, conv:"doc-ruiz", de:"medico", autor:"dra.ruiz", texto:"Gracias. ¿Me pueden confirmar mis citas de esta semana?", fecha:new Date(ahora-20*60e3).toISOString(), leidoAdmin:false, leidoMedico:true });
-  await bitacora(porQuien, "Datos de prueba creados", "1 administrador, 3 médicos, 6 citas");
+  await sembrarStudio();
+  await bitacora(porQuien, "Datos de prueba creados", "1 administrador, 3 médicos, 6 citas y 1 studio");
   await tocar();
 }
