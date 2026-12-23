@@ -1,9 +1,13 @@
 import pg from "pg";
 
-/* Conexión a Neon. La cadena llega por DATABASE_URL (nunca en el código). */
+/* Conexión a Neon. La cadena llega por DATABASE_URL (nunca en el código).
+   El certificado del servidor se verifica (evita que alguien en medio de la red lea o cambie los datos);
+   solo se omite en una base local o si la cadena trae sslmode=no-verify a propósito. */
+const URL_BD = process.env.DATABASE_URL || "";
+const SIN_VERIFICAR = /@(localhost|127\.0\.0\.1)[:/]|sslmode=no-verify/.test(URL_BD);
 export const pool = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  connectionString: URL_BD,
+  ssl: { rejectUnauthorized: !SIN_VERIFICAR },
   max: 8,
   idleTimeoutMillis: 30000,
 });
