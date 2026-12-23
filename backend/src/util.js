@@ -16,7 +16,12 @@ export const addDays = (s, n) => { const d = fromYmd(s); d.setDate(d.getDate() +
 export const addMonths = (s, n) => { const d = fromYmd(s); d.setMonth(d.getMonth() + n); return ymd(d); };
 export const minutos = h => { const [a, b] = String(h).split(":").map(Number); return a * 60 + b; };
 export const hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-export const esFecha = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
+/* Además de tener la forma AAAA-MM-DD, el día debe existir (2026-13-45 y 2026-02-31 no) */
+export const esFecha = s => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || "")) return false;
+  const d = new Date(`${s}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
 export const esHora = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s || "");
 export const randHex = n => crypto.randomBytes(n).toString("hex");
 export function aleatorio(n, abc = "ABCDEFGHJKMNPQRSTUVWXYZ23456789") {

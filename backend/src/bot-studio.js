@@ -4,7 +4,10 @@
    Las reservas pasan por studio-reglas.js igual que las del panel (cupo, saldo, política de
    cancelación), así que el bot nunca promete un lugar que el servidor no pueda dar.
    El socio escribe con sus palabras: "quiero pilates mañana a las 7", "¿cuántas clases me quedan?",
-   "ya no voy a mi clase del jueves". Los números de las listas también funcionan. */
+   "ya no voy a mi clase del jueves". Los números de las listas también funcionan.
+   Quién escribe: se reconoce por su WhatsApp o por el teléfono que registró recepción. Si no, el bot pide el
+   número de socio y los últimos 4 dígitos de su teléfono (3 intentos y se bloquea por 2 h). El alta automática
+   por WhatsApp existe, pero solo si el studio enciende «politica.altaBot». */
 import QRCode from "qrcode";
 import { q, docPut } from "./db.js";
 import { Rechazo } from "./rules.js";
@@ -12,7 +15,8 @@ import { hora12 } from "./avisos.js";
 import { norm, fecha as sacarFecha, hora as sacarHora, franja as sacarFranja, siNo } from "./bot-entender.js";
 import * as R from "./studio-reglas.js";
 import { planDeStudio, tieneModulo, bloqueoStudio } from "./studio-planes.js";
-import { hoy, addDays, fromYmd, minutos, pad, limpiar, igualSeguro, randHex } from "./util.js";
+import { hoy, addDays, fromYmd, minutos, pad, limpiar, igualSeguro } from "./util.js";
+import { responderBarberia } from "./bot-barberia.js";
 
 const DIAS_L = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const DIAS_C = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -84,7 +88,7 @@ async function ticket(r, studio, encabezado) {
   return { base64: png.toString("base64"), mimetype: "image/png", fileName: `Reserva ${r.folio}.png`, caption };
 }
 
-export async function registrarBotStudio(app, { envolver, enFila, enviarPush }) {
+export async function registrarBotStudio(app, { envolver, enFila, enviarPush, origenes = [], apiPublica = "" }) {
   await q(`CREATE TABLE IF NOT EXISTS bot_studio_conv (wa_id TEXT NOT NULL, studio_id TEXT NOT NULL, estado TEXT NOT NULL, datos JSONB NOT NULL DEFAULT '{}', actualizado TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (wa_id, studio_id))`);
 
   const soloBot = (req, res, next) => {
@@ -107,12 +111,19 @@ export async function registrarBotStudio(app, { envolver, enFila, enviarPush }) 
     if (!studio) return res.json({ respuesta: null });
     // sin el módulo de WhatsApp en su plan, o con el acceso bloqueado, el bot no toma reservas
     const plan = await planDeStudio(studio);
-    if (studio.estado === "pausada" || !tieneModulo(plan, "whatsapp") || (await bloqueoStudio(studio))) return res.json({ respuesta: `Hola 👋 Por ahora no tomamos reservas por este medio.${studio.telefono ? ` Llámanos al ${studio.telefono} y con gusto te ayudamos.` : ""}` });
+    if (studio.estado === "pausada" || !tieneModulo(plan, "whatsapp") || (await bloqueoStudio(studio))) return res.json({ respuesta: `Hola 👋 Por ahora no tomamos ${R.esBarberia(studio) ? "citas" : "reservas"} por este medio.${studio.telefono ? ` Llámanos al ${studio.telefono} y con gusto te ayudamos.` : ""}` });
+
+    // la línea de una barbería agenda citas, no clases: lo atiende bot-barberia.js
+    if (R.esBarberia(studio)) return res.json(await responderBarberia({ studio, waId, original, perfil, enFila, avisarStudio, leerConv, guardarConv, origenes, apiPublica }));
 
     const pol = R.politicaDe(studio);
     let { estado, datos } = await leerConv(waId, studio.id);
+    // tras 3 intentos fallidos de identificarse no se contesta más hasta que pasen 2 h sin guardar nada (leerConv ya no lo recuerda)
+    if (estado === "bloqueado") return res.json({ respuesta: `Por seguridad no puedo seguir revisando datos desde este número 🔒. Pásate por recepción${studio.telefono ? ` o llámanos al ${studio.telefono}` : ""} y con gusto te ayudan.` });
     let resp = "", imagen = null;
-    const ir = (e, d, texto) => { estado = e; datos = d; resp = texto; };
+    let fallos = datos.fallos || 0;
+    // los intentos fallidos viajan en toda la conversación: escribir «hola» no los reinicia
+    const ir = (e, d, texto) => { estado = e; datos = fallos ? { ...d, fallos } : d; resp = texto; };
     const t = norm(original), num = /^\d{1,2}$/.test(t) ? Number(t) : null;
     let d = await R.datosStudio(studio.id);
 
@@ -164,7 +175,12 @@ export async function registrarBotStudio(app, { envolver, enFila, enviarPush }) 
       ir("confirmar", { claseId: c.id, fecha: o.fecha }, `¿Te aparto lugar en *${c.nombre}*${conCoach(c)} ${elDia(o.fecha)} a las *${hora12(c.hora)}*?\n${costo}\n\nResponde *sí* para confirmar o *no*.`);
     }
 
+    /* Quien no está ligado a este WhatsApp se identifica con su número de socio (el que le dio recepción al registrarlo) */
+    const identificar = (accion, texto) => ir("numero", { accion, pendiente: texto },
+      `Antes necesito saber quién eres 🙂. ¿Me compartes tu *número de socio*? Es el que te dieron en recepción al registrarte (por ejemplo _S-0042_).\n\nSi todavía no eres socio, pásate por el studio${studio.telefono ? ` o llama al ${studio.telefono}` : ""} y te registran.`);
+
     async function flujoReservar(texto) {
+      if (!socio && !pol.altaBot) return identificar("reservar", texto);
       if (!socio) return ir("nombre", { pendiente: texto }, `¡Con gusto${perfil ? `, ${primerNombre(perfil)}` : ""}! 🙌 Antes de apartarte lugar, ¿me compartes tu *nombre completo*?`);
       const saldo = R.saldoSocio(socio.id, d.compras, d.reservas);
       if (!saldo.ilimitado && !saldo.clases) return ir("menu", {}, sinPaquete());
@@ -227,19 +243,56 @@ export async function registrarBotStudio(app, { envolver, enFila, enviarPush }) 
       ir("menu", {}, "Tu paquete:\n\n" + vigentes.map(c => { const r = R.restantes(c, d.reservas); return `• *${c.nombre}*: ${r === Infinity ? "clases ilimitadas" : `te quedan ${r} clase${r === 1 ? "" : "s"}`}, vence ${elDia(c.vence)}${c.inicio > hoy() ? ` (empieza ${elDia(c.inicio)})` : ""}`; }).join("\n"));
     }
 
+    /* Lo que pide el socio (por sus palabras o por el número del menú). Lo que le toca a un socio exige saber quién es;
+       el horario, los precios y la dirección se contestan a cualquiera. */
+    async function despachar(pide, texto) {
+      const traeDatos = !!(sacarFecha(texto) || sacarHora(texto) || clasesQuePide(texto, d.clases));
+      const info = ["horario", "precios", "ubicacion", "gracias"].includes(pide);
+      const quiere = ["cancelar", "mis", "ticket", "saldo"].includes(pide) ? pide : !info && (pide === "reservar" || traeDatos || estado === "elegir" || estado === "confirmar") ? "reservar" : null;
+      if (quiere && !socio && !pol.altaBot) return identificar(quiere, texto);
+      if (pide === "cancelar") { if (socio) flujoCancelar(texto); else ir("menu", {}, "No encontré reservas con este número 🤔."); }
+      else if (pide === "mis") flujoMis();
+      else if (pide === "ticket") await flujoTicket();
+      else if (pide === "saldo") flujoSaldo();
+      else if (pide === "horario" || pide === "precios") ir("menu", {}, pide === "precios" ? `${paquetesTexto() || "Pregunta en recepción por los paquetes."}\n\n¿Te aparto una clase? Escribe *1*.` : `${horarioTexto()}\n\n${paquetesTexto()}`.trim());
+      else if (pide === "ubicacion") ir("menu", {}, studio.direccion ? `📍 Estamos en ${studio.direccion}.` : `Pregúntanos en recepción${studio.telefono ? ` al ${studio.telefono}` : ""} 🙂.`);
+      else if (pide === "gracias") ir("menu", {}, "¡Con gusto! Aquí estoy cuando quieras reservar 💪.");
+      else if (quiere === "reservar") await flujoReservar(texto);
+      else ir(estado === "nuevo" ? "menu" : estado, datos, estado === "nuevo" ? `¡Hola${hola}! 👋 Soy el asistente de *${studio.nombre}*.\n\n${MENU}` : `Perdón, no te entendí bien 😅.\n\n${MENU}`);
+    }
+
     /* ---------- 1) lo que se esperaba según el paso de la conversación ---------- */
     const intent = t === "0" ? "menu" : intencion(t);
     let listo = false;
     if (intent === "menu" || (intent === "saludo" && estado !== "nombre")) { saludo(); listo = true; }
     else if (estado === "nombre") {
       const nombre = original.replace(/\s+/g, " ").trim();
-      if (/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .-]{5,90}$/.test(nombre) && nombre.split(" ").length >= 2) {
-        socio = { id: "soc-" + randHex(6), studioId: studio.id, nombre: nombre.split(" ").map(w => cap(w.toLowerCase())).join(" "), telefono: tel.length === 10 ? tel : "", waId, via: "whatsapp", creado: new Date().toISOString() };
-        await enFila(`studio:${studio.id}`, () => docPut("st_socios", socio.id, socio));
+      if (!pol.altaBot) identificar("reservar", datos.pendiente || "");
+      else if (/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .-]{5,90}$/.test(nombre) && nombre.split(" ").length >= 2) {
+        socio = await enFila(`studio:${studio.id}`, () => R.nuevoSocioBot({ studioId: studio.id, nombre: nombre.split(" ").map(w => cap(w.toLowerCase())).join(" "), telefono: tel.length === 10 ? tel : "", waId }));
         d.socios.push(socio);
         await flujoReservar(datos.pendiente || "");
-        resp = `Gracias, ${primerNombre(socio.nombre)} 🙌. Ya quedaste registrado.\n\n${resp}`;
+        resp = `Gracias, ${primerNombre(socio.nombre)} 🙌. Ya quedaste registrado con el número *${R.etiquetaSocio(socio.numero)}*.\n\n${resp}`;
       } else ir("nombre", datos, "Escríbeme tu nombre y apellido, por favor (ej. _Mariana López Hernández_).");
+      listo = true;
+    }
+    else if (estado === "numero" || estado === "verificar") {
+      // primero el número de socio y luego los últimos 4 dígitos de su teléfono; si manda los dos juntos ("42 5678") se revisa de una vez
+      const dato = estado === "numero" ? R.leerNumeroSocio(original) : { numero: datos.numero, ultimos4: original.replace(/\D/g, "").length === 4 ? original.replace(/\D/g, "") : null };
+      if (!dato) ir("numero", datos, "No te entendí 😅. Mándame solo tu número de socio, por ejemplo _S-0042_ (o _42_).");
+      else if (!dato.ultimos4) ir("verificar", { accion: datos.accion, pendiente: datos.pendiente, numero: dato.numero }, "Gracias. Para confirmar que eres tú, ¿cuáles son los *últimos 4 dígitos* del teléfono que registraste en el studio?");
+      else {
+        const candidato = d.socios.find(s => s.numero === dato.numero);
+        if (candidato?.telefono && candidato.telefono.slice(-4) === dato.ultimos4) {
+          fallos = 0;
+          candidato.waId = waId;   // desde aquí este WhatsApp ya es suyo y no se lo vuelve a pedir
+          await enFila(`studio:${studio.id}`, () => docPut("st_socios", candidato.id, candidato));
+          socio = candidato;
+          await despachar(datos.accion, datos.pendiente || "");
+          resp = `¡Listo, ${primerNombre(socio.nombre)}! Ya te reconocí ✅.\n\n${resp}`;
+        } else if (++fallos >= 3) ir("bloqueado", {}, `Por seguridad no puedo seguir revisando datos desde este número 🔒. Pásate por recepción${studio.telefono ? ` o llámanos al ${studio.telefono}` : ""} y con gusto te ayudan.`);
+        else ir("numero", { accion: datos.accion, pendiente: datos.pendiente }, `Esos datos no coinciden 😕. Escríbeme de nuevo tu número de socio (te quedan ${3 - fallos} intento${3 - fallos === 1 ? "" : "s"}). Si no lo recuerdas, pídelo en recepción.`);
+      }
       listo = true;
     }
     else if (estado === "elegir" && num && datos.opciones?.[num - 1]) { pedirConfirmacion(datos.opciones[num - 1]); listo = true; }
@@ -271,17 +324,7 @@ export async function registrarBotStudio(app, { envolver, enFila, enviarPush }) 
     /* ---------- 2) lo que pide con sus palabras o con el número del menú ---------- */
     if (!listo) {
       const porNumero = estado !== "elegir" && estado !== "cancelar" && estado !== "ticket" && num ? ["reservar", "mis", "cancelar", "saldo", "horario"][num - 1] : null;
-      const pide = porNumero || intent;
-      const traeDatos = !!(sacarFecha(t) || sacarHora(t) || clasesQuePide(t, d.clases));
-      if (pide === "cancelar") { if (socio) flujoCancelar(t); else ir("menu", {}, "No encontré reservas con este número 🤔."); }
-      else if (pide === "mis") flujoMis();
-      else if (pide === "ticket") await flujoTicket();
-      else if (pide === "saldo") flujoSaldo();
-      else if (pide === "horario" || pide === "precios") ir("menu", {}, pide === "precios" ? `${paquetesTexto() || "Pregunta en recepción por los paquetes."}\n\n¿Te aparto una clase? Escribe *1*.` : `${horarioTexto()}\n\n${paquetesTexto()}`.trim());
-      else if (pide === "ubicacion") ir("menu", {}, studio.direccion ? `📍 Estamos en ${studio.direccion}.` : `Pregúntanos en recepción${studio.telefono ? ` al ${studio.telefono}` : ""} 🙂.`);
-      else if (pide === "gracias") ir("menu", {}, "¡Con gusto! Aquí estoy cuando quieras reservar 💪.");
-      else if (pide === "reservar" || traeDatos || estado === "elegir" || estado === "confirmar") await flujoReservar(t);
-      else ir(estado === "nuevo" ? "menu" : estado, datos, estado === "nuevo" ? `¡Hola${hola}! 👋 Soy el asistente de *${studio.nombre}*.\n\n${MENU}` : `Perdón, no te entendí bien 😅.\n\n${MENU}`);
+      await despachar(porNumero || intent, t);
     }
 
     await guardarConv(waId, studio.id, estado, datos);

@@ -521,6 +521,11 @@ function abrirLegal(clave){
 }
 document.addEventListener("click", e=>{ const b=e.target.closest("[data-legal]"); if(b) abrirLegal(b.dataset.legal); });
 
+/* Liga cruzada con el portal de socios: se sabe el studio por el último portal o panel abierto en este navegador */
+function cruceSocios(){
+  let s=""; try{ s = (localStorage.getItem("asst_ultimo_portal")||"").replace(/[^a-z0-9-]/gi,""); }catch(e){}
+  return s ? `<p class="acc-cruce">¿Eres socio del studio? <a href="socio?s=${s}">Ir al portal de socios</a></p>` : "";
+}
 function pintarLogin(aviso=""){
   $("#root").innerHTML = marcoAcceso(`
       <form class="acc-form" id="fLogin" novalidate autocomplete="on">
@@ -532,6 +537,7 @@ function pintarLogin(aviso=""){
         <label class="field" for="lPass"><span>Contraseña</span><span class="pw"><input class="input" id="lPass" name="password" type="password" autocomplete="current-password" maxlength="128" required><button type="button" id="lVer" aria-label="Mostrar contraseña">Mostrar</button></span></label>
         <button type="button" class="recordar" id="lRec" aria-pressed="${recordando()}"><span class="rec-sw" aria-hidden="true"><i></i></span><span>Recuérdame</span></button>
         <button type="submit" class="btn btn-primary acc-entrar" id="lGo">Entrar</button>
+        ${MODO_STUDIO ? cruceSocios() : ""}
         <p class="acc-ayuda-movil">¿Problemas para entrar? <span class="num">${EMPRESA.telefono}</span></p>
       </form>`);
   ojitos($("#root"));

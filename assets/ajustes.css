@@ -19,6 +19,8 @@ body:has(.acceso){overflow:hidden;overscroll-behavior:none}
 /* controles flotantes: sin caja ni barra */
 .acc-flot{position:fixed;top:max(16px,env(safe-area-inset-top,0px));right:max(20px,env(safe-area-inset-right,0px));display:flex;align-items:center;gap:16px;z-index:5}
 .acc-flot .acc-ayuda{font-size:13.5px;color:var(--ink-2);white-space:nowrap}
+.acc-cruce{margin:0;text-align:center;font-size:13px;color:var(--ink-2)}
+.acc-cruce a{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .acc-ayuda-movil{display:none;margin:0;text-align:center;font-size:13px;color:var(--ink-2)}
 .acc-ayuda-movil .num{color:var(--ink);font-weight:600}
 
@@ -455,3 +457,11 @@ html[data-app="studio"] .tema-switch[aria-checked="true"] .ts-perilla{background
 }
 /* En celulares angostos la tarjeta bancaria no cabe en su proporción de tarjeta: crece en alto en vez de cortarse */
 @media (max-width:420px){ .tarjeta-banco{aspect-ratio:auto;min-height:200px} }
+
+/* Studio: filas de reserva y encabezados de clase sin textos cortados (nombre completo, botones debajo) */
+.st-sesion .panel-h{flex-wrap:wrap;gap:10px}
+.st-ses-t small{white-space:normal}
+.st-res{grid-template-columns:38px minmax(0,1fr);row-gap:8px;column-gap:12px;padding:12px 16px;align-items:center}
+.st-res .st-acc{grid-column:2;justify-content:flex-start}
+.st-res .who b{overflow:visible;white-space:normal}
+@media (min-width:1500px){.st-res{grid-template-columns:38px minmax(0,1fr) auto}.st-res .st-acc{grid-column:auto;justify-content:flex-end}}

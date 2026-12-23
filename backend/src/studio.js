@@ -12,6 +12,9 @@ import { Rechazo } from "./rules.js";
 import * as R from "./studio-reglas.js";
 import * as P from "./studio-planes.js";
 import { limpiar, limpiarTexto, validarPassword, randHex, hoy, addDays, addMonths } from "./util.js";
+import { estadoCobros, conectarCobros, desconectarCobros } from "./studio-cobros.js";
+import { registrarRutinasPanel, datosPanel as datosRutinas } from "./studio-rutinas.js";
+import { registrarBarberiaPanel, datosPanel as datosBarberia } from "./studio-barberia.js";
 
 const USUARIO_RE = /^[a-z0-9._-]{4,32}$/;
 const ID_RE = /^[A-Za-z0-9_-]{3,40}$/;
@@ -25,20 +28,24 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
     if (!s) throw new Rechazo("El studio no existe.", 404);
     return s;
   }
+  /* Lo que Assistant anota por dentro (contacto, RFC, notas) no se le manda al studio */
+  const quitarInternos = (s, u) => { if (u.rol === "admin") return s; const { admin, ...resto } = s; return resto; };
   const enStudio = (s, fn) => enFila(`studio:${s.id}`, fn);
 
   /* ---------- todo lo que ve el panel del studio ---------- */
   app.get("/api/studio/estado", auth, deStudio, envolver(async (req, res) => {
     const studio = await studioDe(req);
-    const [d, plan, planes, cfg] = await Promise.all([R.datosStudio(studio.id), P.planDeStudio(studio), P.planesStudio(), docGet("config", "general")]);
+    const [d, plan, planes, cfg, conPortal] = await Promise.all([R.datosStudio(studio.id), P.planDeStudio(studio), P.planesStudio(), docGet("config", "general"),
+      q(`SELECT socio_id FROM socio_cuentas WHERE studio_id=$1`, [studio.id]).then(r => new Set(r.rows.map(x => x.socio_id)))]);
     // con reportes se manda desde el día 1 de hace dos meses, para poder ver tres meses completos
     const desde = P.tieneModulo(plan, "reportes") ? addMonths(hoy().slice(0, 8) + "01", -2) : addDays(hoy(), -60);
     res.json({
-      studio,
+      studio: quitarInternos(studio, req.u),
       plan,
-      planes: planes.filter(p => (p.activo && !p.prueba) || p.id === plan.id),
+      planes: planes.filter(p => ((p.activo && !p.prueba) || p.id === plan.id) && (P.planSirve(p, studio) || p.id === plan.id)),
       solicitudes: d.solicitudes.sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 5),
       banco: cfg?.banco || null,
+      cobros: await estadoCobros(studio.id),
       uso: {
         maestros: d.maestros.filter(m => m.activo !== false).length,
         clases: d.clases.filter(c => c.activa !== false).length,
@@ -49,9 +56,12 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
       clases: d.clases,
       maestros: d.maestros,
       paquetes: d.paquetes,
-      socios: d.socios.map(s => ({ ...s, saldo: R.saldoSocio(s.id, d.compras, d.reservas) })),
+      socios: d.socios.map(s => ({ ...s, saldo: R.saldoSocio(s.id, d.compras, d.reservas), portal: conPortal.has(s.id) })),
       compras: d.compras.map(c => { const r = R.restantes(c, d.reservas); return { ...c, restantes: r === Infinity ? null : r }; }),
       reservas: d.reservas.filter(r => r.fecha >= desde),
+      entradas: d.entradas.filter(e => e.fecha >= desde),
+      ...(await datosRutinas(studio)),   // gimnasio: rutinas y a quién se las asignó
+      ...(await datosBarberia(studio, desde)),   // barbería: servicios y citas
     });
   }));
 
@@ -80,21 +90,25 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
       });
       limpiarAcceso();
       await bitacora(req.u.usuario, previo ? "Studio actualizado" : "Studio registrado", data.nombre);
-      return res.json({ data });
+      return res.json({ data: quitarInternos(data, req.u) });
     }
     const regla = R.REGLAS_STUDIO[col];
     if (!regla) return res.status(404).json({ error: "No encontrado." });
     const studio = await studioDe(req);
     if (col === "st_socios") await P.exigirModulo(studio, "socios");
     if (col === "st_paquetes") await P.exigirModulo(studio, "paquetes");
+    if (col === "st_servicios") await P.exigirModulo(studio, "citas");
     const data = await enStudio(studio, async () => {
       const previo = await docGet(col, id);
       const data = await regla(req.u, previo, cuerpo, id, studio.id);
       await P.revisarTope(col, previo, data, studio);
       await docPut(col, id, data);
       // las clases guardan el nombre del maestro: si cambió, se corrige en todas las suyas
-      if (col === "st_maestros" && previo && previo.nombre !== data.nombre)
+      if (col === "st_maestros" && previo && previo.nombre !== data.nombre) {
         for (const c of await docsDe("st_clases", "maestroId", id)) await docPut("st_clases", c.id, { ...c, coach: data.nombre });
+        // y en las citas que aún no se atienden (las pasadas conservan el nombre con el que se atendieron)
+        for (const c of await docsDe("st_citas", "barberoId", id)) if (c.estado === "reservada" && c.fecha >= hoy()) await docPut("st_citas", c.id, { ...c, barbero: data.nombre });
+      }
       return data;
     });
     res.json({ data });
@@ -106,13 +120,15 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
       if (req.u.rol !== "admin") return res.status(403).json({ error: "Solo Assistant puede eliminar un studio." });
       const previo = await docGet("studios", id);
       if (!previo) return res.json({ ok: true });
-      const proximas = (await docsDe("st_reservas", "studioId", id)).filter(r => r.estado === "reservada" && r.fecha >= hoy());
+      const proximas = [...(await docsDe("st_reservas", "studioId", id)), ...(await docsDe("st_citas", "studioId", id))].filter(r => r.estado === "reservada" && r.fecha >= hoy());
       if (proximas.length) return res.status(409).json({ error: `Tiene ${proximas.length} reservas próximas. Cancélalas primero.` });
       const cuentas = (await q(`SELECT id FROM usuarios WHERE studio_id=$1`, [id])).rows.map(x => x.id);
       if (cuentas.length) await q(`DELETE FROM push_subs WHERE usuario_id = ANY($1)`, [cuentas]);
       await q(`DELETE FROM usuarios WHERE studio_id=$1`, [id]);
+      await q(`DELETE FROM socio_cuentas WHERE studio_id=$1`, [id]);
       const r = await q(`DELETE FROM docs WHERE col = ANY($1) AND data->>'studioId'=$2`, [R.COLECCIONES_STUDIO, id]);
       await q(`DELETE FROM bot_studio_conv WHERE studio_id=$1`, [id]);
+      await q(`DELETE FROM docs WHERE col='st_cobros' AND id=$1`, [id]);
       await docDel("studios", id, previo);
       limpiarAcceso();
       await bitacora(req.u.usuario, "Studio eliminado con su historial", `${previo.nombre} · ${cuentas.length} cuentas · ${r.rowCount} registros`);
@@ -126,7 +142,32 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
       if (previo.studioId !== studio.id) throw new Rechazo("Esto no es de tu studio.", 403);
       await R.revisarBorrado(col, previo);
       await docDel(col, id, previo);
+      if (col === "st_socios") {
+        await q(`DELETE FROM socio_cuentas WHERE socio_id=$1`, [id]);
+        await q(`DELETE FROM docs WHERE col IN ('st_perfiles','st_progreso') AND data->>'socioId'=$1`, [id]);   // su perfil y su progreso de rutinas
+        await q(`DELETE FROM docs WHERE col='st_rutinas' AND (data->>'paraSocioId'=$1 OR data->>'duenoSocioId'=$1)`, [id]);   // sus rutinas personales y las que armó él
+      }
     });
+    res.json({ ok: true });
+  }));
+
+  /* Cobros con tarjeta: el studio pega el Access Token de su Mercado Pago. Nunca se devuelve el token. */
+  app.put("/api/studio/cobros", auth, deStudio, envolver(async (req, res) => {
+    const studio = await studioDe(req);
+    if (!P.tieneModulo(await P.planDeStudio(studio), "portal")) throw new Rechazo("El pago con tarjeta viene con el plan Portal.", 403);
+    res.json({ cobros: await conectarCobros(studio, req.body?.token, req.u.usuario) });
+  }));
+  app.delete("/api/studio/cobros", auth, deStudio, envolver(async (req, res) => {
+    await desconectarCobros(await studioDe(req), req.u.usuario);
+    res.json({ ok: true });
+  }));
+
+  /* Si un socio olvidó su contraseña o cambió de correo, recepción le quita el acceso al portal y él se registra de nuevo */
+  app.delete("/api/studio/socios/:id/cuenta", auth, deStudio, envolver(async (req, res) => {
+    const studio = await studioDe(req), socio = await docGet("st_socios", String(req.params.id));
+    if (!socio || socio.studioId !== studio.id) return res.status(404).json({ error: "Ese socio no existe." });
+    const r = await q(`DELETE FROM socio_cuentas WHERE socio_id=$1 AND studio_id=$2`, [socio.id, studio.id]);
+    if (r.rowCount) await bitacora(req.u.usuario, "Acceso al portal quitado", `${R.etiquetaSocio(socio.numero)} · ${socio.nombre}`);
     res.json({ ok: true });
   }));
 
@@ -159,6 +200,14 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
     const { clase, afectadas } = await enStudio(studio, () => R.cancelarSesion({ studioId: studio.id, claseId: b.claseId, fecha: b.fecha, motivo: b.motivo, quien: req.u.usuario }));
     await bitacora(req.u.usuario, "Clase cancelada", `${clase.nombre} ${b.fecha} · ${afectadas.length} reservas devueltas`);
     res.json({ afectadas: afectadas.length });
+  }));
+
+  /* ---------- entradas (solo gimnasios) ---------- */
+  app.post("/api/studio/entrada", auth, deStudio, envolver(async (req, res) => {
+    const studio = await studioDe(req); await P.exigirModulo(studio, "socios");
+    const r = await enStudio(studio, () => R.registrarEntrada({ studioId: studio.id, socioId: req.body?.socioId, quien: req.u.usuario }));
+    if (!r.repetida) await bitacora(req.u.usuario, "Entrada registrada", `${R.etiquetaSocio(r.entrada.numero)} · ${r.entrada.socio}`);
+    res.json({ data: r.entrada, repetida: r.repetida });
   }));
 
   /* ---------- venta de paquetes ---------- */
@@ -223,6 +272,7 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
       const plan = await docGet("st_planes", String(req.body?.a || ""));
       if (!plan || !plan.activo || plan.prueba) throw new Rechazo("Ese plan no está disponible.", 400);
       if (plan.id === studio.plan) throw new Rechazo("Ya tienes ese plan.", 409);
+      if (!P.planSirve(plan, studio)) throw new Rechazo("Ese plan no corresponde al giro de tu negocio.", 409);
       const o = { id: "sol-" + randHex(6), studioId: studio.id, studio: studio.nombre, de: studio.plan, a: plan.id, nota: limpiarTexto(req.body?.nota, 240), estado: "pendiente", fecha: new Date().toISOString(), por: req.u.usuario };
       await docPut("st_solicitudes", o.id, o);
       return o;
@@ -250,6 +300,7 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
       if (actual.estado !== "pendiente") throw new Rechazo("Esa solicitud ya se resolvió.", 409);
       const s = await docGet("studios", o.studioId), plan = await docGet("st_planes", o.a);
       if (aprobar && (!s || !plan)) throw new Rechazo("El studio o el plan ya no existen.", 409);
+      if (aprobar && !P.planSirve(plan, s)) throw new Rechazo("Ese plan no corresponde al giro del negocio.", 409);
       if (aprobar) {
         P.aplicarPlan(s, plan);
         if (s.estado === "pausada") s.estado = "activa";
@@ -273,15 +324,30 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
       if (!monto) throw new Rechazo("Escribe el monto del pago.");
       const metodo = R.METODOS.includes(b.metodo) ? b.metodo : "transferencia";
       const base = s.proximoPago && s.proximoPago > hoy() ? s.proximoPago : hoy();
-      const periodoHasta = addMonths(base, 1);
-      s.pagos = [{ id: "pag-" + randHex(5), fecha: new Date().toISOString(), monto, metodo, referencia: limpiar(b.referencia, 40), plan: plan.nombre, periodoAnterior: s.proximoPago || null, periodoHasta, por: req.u.usuario }, ...(s.pagos || [])].slice(0, 36);
-      s.proximoPago = periodoHasta;
+      // la instalación es un pago único: queda en el historial pero no recorre la fecha de la mensualidad
+      const instalacion = b.concepto === "instalacion";
+      if (instalacion) {
+        // la instalación se puede pagar en cuotas: se suman los abonos hasta cubrir el monto del plan
+        const abonado = (s.pagos || []).filter(g => g.concepto === "instalacion").reduce((n, g) => n + g.monto, 0), resta = Math.max(0, (plan.setup || 0) - abonado);
+        if (!plan.setup) throw new Rechazo("Este plan no cobra instalación.", 409);
+        if (!resta) throw new Rechazo("La instalación de este studio ya está liquidada.", 409);
+        if (monto > resta + 0.001) throw new Rechazo(`Solo faltan $${resta} de la instalación.`, 409);
+      }
+      const periodoHasta = instalacion ? null : addMonths(base, 1);
+      s.pagos = [{ id: "pag-" + randHex(5), fecha: new Date().toISOString(), monto, metodo, referencia: limpiar(b.referencia, 40), plan: plan.nombre, concepto: instalacion ? "instalacion" : "mensualidad", periodoAnterior: instalacion ? null : s.proximoPago || null, periodoHasta, por: req.u.usuario }, ...(s.pagos || [])].slice(0, 36);
+      if (!instalacion) s.proximoPago = periodoHasta;
       if (s.estado === "pausada") s.estado = "activa";
       await docPut("studios", s.id, s);
       return s;
     });
     limpiarAcceso();
-    await bitacora(req.u.usuario, "Pago de studio registrado", `${s.nombre} · $${s.pagos[0].monto} · hasta ${s.proximoPago}`);
+    await bitacora(req.u.usuario, "Pago de studio registrado", `${s.nombre} · $${s.pagos[0].monto} · ${s.pagos[0].concepto === "instalacion" ? "instalación" : "hasta " + s.proximoPago}`);
     res.json({ data: s });
   }));
+
+  /* ---------- rutinas de gimnasio (studio-rutinas.js) ---------- */
+  registrarRutinasPanel(app, { auth, envolver, enFila, deStudio, studioDe });
+
+  /* ---------- citas de barbería (studio-barberia.js) ---------- */
+  registrarBarberiaPanel(app, { auth, envolver, enFila, deStudio, studioDe });
 }

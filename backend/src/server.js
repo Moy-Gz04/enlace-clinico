@@ -21,7 +21,10 @@ import { iniciarPush, iniciarAvisos, clavePublica, enviarPush, bloqueoPorPago, h
 import { registrarBot } from "./bot.js";
 import { registrarMenu } from "./menu.js";
 import { registrarStudio } from "./studio.js";
+import { registrarSuscripcionAdmin } from "./studio-suscripcion.js";
 import { asegurarPlanesStudio, bloqueoStudio } from "./studio-planes.js";
+import { numerarSocios, asegurarSlugs } from "./studio-reglas.js";
+import { registrarPortalSocios } from "./portal-socios.js";
 import { registrarBotStudio } from "./bot-studio.js";
 import { randHex, validarPassword, passwordTemporal, firmaTexto, igualSeguro, limpiar, limpiarTexto, firmar, aleatorio, hoy } from "./util.js";
 
@@ -38,6 +41,7 @@ app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: (o, cb) => cb(null, !o || ORIGENES.includes(o)), methods: ["GET", "POST", "PUT", "DELETE"], allowedHeaders: ["Content-Type", "Authorization"], exposedHeaders: ["X-Token"], maxAge: 600 }));
 app.use(express.json({ limit: "12mb" }));
+app.use("/api", (req, res, next) => { res.set("Cache-Control", "no-store"); next(); });   // nada de lo privado queda guardado en cachés del navegador o de proxys
 app.use("/api", rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 const limiteLogin = rateLimit({ windowMs: 15 * 60_000, limit: 25, standardHeaders: true, legacyHeaders: false, message: { error: "Demasiados intentos. Espera unos minutos." } });
 
@@ -115,7 +119,8 @@ app.post("/api/auth/login", limiteLogin, envolver(async (req, res) => {
     const n = (f?.hasta ? 0 : f?.n || 0) + 1;
     if (fallos.size > 5000) fallos.clear();
     fallos.set(llave, n >= 5 ? { n: 0, hasta: Date.now() + 5 * 60000 } : { n, hasta: 0 });
-    await bitacora(usuario, "Intento de acceso fallido", !u ? "Usuario inexistente" : n >= 5 ? `Equipo bloqueado 5 min (${req.ip})` : "");
+    // si lo escrito no tiene forma de usuario (p. ej. alguien tecleó su contraseña en ese campo) no se guarda en la bitácora
+    await bitacora(USUARIO_RE.test(usuario) ? usuario : "(formato inválido)", "Intento de acceso fallido", !u ? "Usuario inexistente" : n >= 5 ? `Equipo bloqueado 5 min (${req.ip})` : "");
     return res.status(401).json({ error: "Usuario o contraseña incorrectos." });
   }
   fallos.delete(llave);
@@ -402,7 +407,12 @@ registrarMenu(app, { auth, soloAdmin, envolver, bitacora, q, firmarToken, public
 
 /* ---------------- giro Studio: panel y bot de WhatsApp ---------------- */
 registrarStudio(app, { auth, envolver, enFila, enviarPush, limpiarAcceso: () => cacheAcceso.clear() });
-await registrarBotStudio(app, { envolver, enFila, enviarPush });
+registrarSuscripcionAdmin(app, { auth, envolver });   // Assistant: precio y cobros de la suscripción «rutina propia» (cobro de la plataforma)
+await registrarBotStudio(app, { envolver, enFila, enviarPush, origenes: ORIGENES, apiPublica: process.env.PUBLIC_API_URL || "" });
+/* El portal tiene su propio tope: en el wifi de un studio muchos socios salen con la misma IP y no deben gastar los intentos del personal.
+   Contra adivinar contraseñas o números de socio ya hay bloqueos por cuenta y por socio dentro del portal. */
+const limiteSocios = rateLimit({ windowMs: 15 * 60_000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: "Demasiados intentos. Espera unos minutos." } });
+await registrarPortalSocios(app, { envolver, enFila, enviarPush, limiteLogin: limiteSocios, origenes: ORIGENES, apiPublica: process.env.PUBLIC_API_URL || "" });
 
 /* ---------------- datos de prueba ---------------- */
 
@@ -415,6 +425,8 @@ if (!(await q(`SELECT 1 FROM usuarios LIMIT 1`)).rowCount) { console.log("Base v
 if (!(await docGet("config", "general"))) await docPut("config", "general", { id: "general", banco: { banco: "BBVA México", titular: "Assistant Servicios de Recepción, S.A.S. de C.V.", clabe: "012180001234567891", cuenta: "0123456789", tarjeta: "4152 3138 0000 0000", concepto: "Mensualidad y tu nombre" } });
 if (!(await docGet("planes", PLAN_ADMINISTRACION.id))) await docPut("planes", PLAN_ADMINISTRACION.id, PLAN_ADMINISTRACION);
 await asegurarPlanesStudio();
+await numerarSocios();
+await asegurarSlugs();
 for (const d of await docsDe("doctores")) if (!d.salaToken) await docPut("doctores", d.id, { ...d, salaToken: randHex(12) });
 await iniciarPush();
 iniciarAvisos();

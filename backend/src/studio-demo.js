@@ -1,7 +1,7 @@
 /* Studios de ejemplo para probar el giro en local. Se cargan con la base de prueba (seed.js)
    o a mano:  npm run demo:studio   (si ya existen, se reemplazan completos)
    - Ritmo Studio (plan Completo): horario, paquetes, socios con saldo, reservas y WhatsApp.
-   - Núcleo Pilates (plan Horario): solo clases y maestros, con sus propios colores. */
+   - Núcleo Pilates (plan Sencillo): horario y maestros, con sus propios colores. */
 import bcrypt from "bcryptjs";
 import { pathToFileURL } from "node:url";
 import { q, docPut, crearEsquema, tocar } from "./db.js";
@@ -21,7 +21,7 @@ export async function sembrarStudio() {
   await q(`DELETE FROM usuarios WHERE studio_id = ANY($1)`, [[ID, ID_NUCLEO]]);
 
   await docPut("studios", ID, { id: ID, nombre: "Ritmo Studio", giro: "pilates", telefono: "771 555 2040", direccion: "Blvd. Felipe Ángeles 1200, local 4, Pachuca, Hgo.",
-    descripcion: "Pilates reformer, cycling y box en grupos pequeños.", estado: "activa", plan: "st-completo", cuota: 1390, proximoPago: addDays(t, 18), pagos: [], botClave: "ritmo",
+    descripcion: "Pilates reformer, cycling y box en grupos pequeños.", estado: "activa", slug: "ritmo-studio", plan: "st-portal", cuota: 1490, proximoPago: addDays(t, 18), pagos: [], botClave: "ritmo",
     politica: { horasCancelar: 12, diasAnticipacion: 14 }, creado: new Date().toISOString(), ejemplo: true });
 
   const maestros = [
@@ -57,8 +57,8 @@ export async function sembrarStudio() {
     { id: "soc-karen", nombre: "Ana Karen Vite", telefono: "7715550444", paquete: null, hace: 0 },
   ];
   const compras = {};
-  for (const s of socios) {
-    await docPut("st_socios", s.id, { id: s.id, studioId: ID, nombre: s.nombre, telefono: s.telefono, correo: "", notas: "", via: "panel", creado: new Date().toISOString() });
+  for (const [i, s] of socios.entries()) {
+    await docPut("st_socios", s.id, { id: s.id, studioId: ID, numero: i + 1, nombre: s.nombre, telefono: s.telefono, correo: "", notas: "", via: "panel", creado: new Date().toISOString() });
     if (!s.paquete) continue;
     const p = paquetes.find(x => x.id === s.paquete), inicio = addDays(t, -s.hace);
     const c = { id: "cmp-" + randHex(6), studioId: ID, socioId: s.id, socio: s.nombre, paqueteId: p.id, nombre: p.nombre, clases: p.clases, precio: p.precio,
@@ -90,10 +90,10 @@ export async function sembrarStudio() {
   await tocar();
 }
 
-/* Un studio de puro pilates con el plan Horario: no vende paquetes ni toma reservas, solo ordena su horario */
+/* Un studio de puro pilates con el plan Sencillo y sus propios colores; aquí solo se carga su horario */
 async function sembrarNucleo(t) {
   await docPut("studios", ID_NUCLEO, { id: ID_NUCLEO, nombre: "Núcleo Pilates", giro: "pilates", telefono: "771 555 3090", direccion: "Av. Revolución 815, Pachuca, Hgo.",
-    descripcion: "Pilates mat y reformer.", estado: "activa", plan: "st-horario", cuota: 490, proximoPago: addMonths(t, 1), pagos: [], botClave: "",
+    descripcion: "Pilates mat y reformer.", estado: "activa", slug: "nucleo-pilates", plan: "st-reservas", cuota: 790, proximoPago: addMonths(t, 1), pagos: [], botClave: "",
     paleta: { preset: "salvia", acento: "#3F7A5E" }, politica: { horasCancelar: 12, diasAnticipacion: 14 }, creado: new Date().toISOString(), ejemplo: true });
   const maestros = [
     { id: "mae-nuc-paula", nombre: "Paula Cerón", telefono: "7715553011", disciplinas: "Reformer" },
@@ -114,6 +114,6 @@ async function sembrarNucleo(t) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await crearEsquema();
   await sembrarStudio();
-  console.log(`Studios de ejemplo listos: ${USUARIO_STUDIO.usuario} (plan Completo, WhatsApp "ritmo") y ${USUARIO_NUCLEO.usuario} (plan Horario).`);
+  console.log(`Studios de ejemplo listos: ${USUARIO_STUDIO.usuario} (plan Completo, WhatsApp "ritmo") y ${USUARIO_NUCLEO.usuario} (plan Sencillo).`);
   process.exit(0);
 }
