@@ -391,12 +391,6 @@ html[data-app="studio"][data-theme="dark"]{
 html[data-app="studio"] .tema-switch[aria-checked="true"] .ts-perilla{background:var(--accent)}
 .st-isotipo{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;background:var(--accent);color:var(--accent-ink)}
 .st-isotipo svg{width:22px;height:22px}
-.st-logo{display:inline-flex;align-items:center;gap:12px}
-.st-logo .st-isotipo{width:52px;height:52px;border-radius:15px}
-.st-logo .st-isotipo svg{width:32px;height:32px}
-.st-logo>span:last-child{display:flex;flex-direction:column;line-height:1}
-.st-logo b{font-family:var(--f-display);font-size:38px;font-weight:800;letter-spacing:-.02em}
-.st-logo small{margin-top:4px;color:var(--ink-3);font-size:13px;font-weight:600}
 
 /* Studio: planes, reportes y colores de la empresa */
 .st-tit{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -469,3 +463,6 @@ html[data-app="studio"] .tema-switch[aria-checked="true"] .ts-perilla{background
 /* Studio · Planes: un nicho a la vez */
 .st-nichos{display:flex;justify-content:center}
 @media (max-width:640px){ .st-nichos .seg{width:100%} .st-nichos .seg button{flex:1;padding:0 8px} }
+
+/* Logo de Assistant Studio en la cortina */
+.sp-logo-st{display:block;width:min(260px,60vw);height:auto}

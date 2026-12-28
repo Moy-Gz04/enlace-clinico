@@ -444,7 +444,8 @@ const LOGO_A = `<span class="logo-a" aria-hidden="true"><img class="solo-claro" 
 const LOGO_COMPLETO = `<span class="logo-completo"><img class="solo-claro" src="assets/logo-negro.png" alt="Assistant · Asistentes en línea"><img class="solo-oscuro" src="assets/logo-blanco.png" alt="Assistant · Asistentes en línea"></span>`;
 /* La misma app sirve dos páginas: Assistant (index.html) y Studio (studio.html, <html data-app="studio">) */
 const MODO_STUDIO = document.documentElement.dataset.app==="studio";
-const LOGO_STUDIO = `<span class="st-isotipo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg></span>`;
+const LOGO_STUDIO = `<span class="logo-a" aria-hidden="true"><img class="solo-claro" src="assets/logo-studio-a-claro.png" alt=""><img class="solo-oscuro" src="assets/logo-studio-a-oscuro.png" alt=""></span>`;
+const LOGO_STUDIO_COMPLETO = `<span class="logo-completo"><img class="solo-claro" src="assets/logo-studio-claro.png" alt="Assistant Studio"><img class="solo-oscuro" src="assets/logo-studio-oscuro.png" alt="Assistant Studio"></span>`;
 const MARCA = (sub="") => MODO_STUDIO
   ? `<div class="brand">${LOGO_STUDIO}<div><b class="marca-txt">STUDIO</b>${sub?`<small>${sub}</small>`:""}</div></div>`
   : `<div class="brand">${LOGO_A}<div><b class="marca-txt">ASSISTANT</b>${sub?`<small>${sub}</small>`:""}</div></div>`;
@@ -529,7 +530,7 @@ function cruceSocios(){
 function pintarLogin(aviso=""){
   $("#root").innerHTML = marcoAcceso(`
       <form class="acc-form" id="fLogin" novalidate autocomplete="on">
-        <div class="acc-logo">${MODO_STUDIO ? `<span class="st-logo">${LOGO_STUDIO}<span><b>Studio</b><small>de Assistant</small></span></span>` : LOGO_COMPLETO}</div>
+        <div class="acc-logo">${MODO_STUDIO ? LOGO_STUDIO_COMPLETO : LOGO_COMPLETO}</div>
         <div class="acc-titulo"><h1>Iniciar sesión</h1>${MODO_STUDIO ? `<p>Agenda, maestros y reservas de tu studio.</p>` : ""}</div>
         ${aviso?`<div class="err" role="alert">${esc(aviso)}</div>`:""}
         <div class="err" id="lErr" role="alert" hidden></div>
