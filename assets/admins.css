@@ -152,3 +152,6 @@
 @media (max-width:820px){
   .admins-movil{display:grid;position:fixed;z-index:40;top:max(12px,env(safe-area-inset-top,0px));left:max(14px,env(safe-area-inset-left,0px));width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--surface) 80%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 6px 18px -8px rgba(0,0,0,.35)}
 }
+
+/* En Studio los mismos perfiles, con su naranja */
+html[data-app="studio"]{ --adm-anillo:conic-gradient(from 200deg,#C2410C,#FF8A5B,#FBBF77,#C2410C); --adm-ban:linear-gradient(135deg,#7C2D12 0%,#C2410C 50%,#FF8A5B 100%); }
