@@ -246,7 +246,7 @@ export function registrarStudio(app, { auth, envolver, enFila, enviarPush, limpi
     if (!ID_RE.test(id)) return res.status(400).json({ error: "Clave de plan no válida." });
     const previo = await docGet("st_planes", id);
     const p = P.reglaPlanStudio(previo, req.body?.data || {}, id);
-    if (p.destacado) for (const o of await docsDe("st_planes")) if (o.id !== id && o.destacado) await docPut("st_planes", o.id, { ...o, destacado: false });
+    if (p.destacado) for (const o of await docsDe("st_planes")) if (o.id !== id && o.destacado && P.tipoDePlan(o) === P.tipoDePlan(p)) await docPut("st_planes", o.id, { ...o, destacado: false });
     await docPut("st_planes", id, p);
     limpiarAcceso();
     await bitacora(req.u.usuario, previo ? "Plan de studio actualizado" : "Plan de studio creado", p.nombre);

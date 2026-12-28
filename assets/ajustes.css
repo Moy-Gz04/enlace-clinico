@@ -465,3 +465,7 @@ html[data-app="studio"] .tema-switch[aria-checked="true"] .ts-perilla{background
 .st-res .st-acc{grid-column:2;justify-content:flex-start}
 .st-res .who b{overflow:visible;white-space:normal}
 @media (min-width:1500px){.st-res{grid-template-columns:38px minmax(0,1fr) auto}.st-res .st-acc{grid-column:auto;justify-content:flex-end}}
+
+/* Studio · Planes: un nicho a la vez */
+.st-nichos{display:flex;justify-content:center}
+@media (max-width:640px){ .st-nichos .seg{width:100%} .st-nichos .seg button{flex:1;padding:0 8px} }

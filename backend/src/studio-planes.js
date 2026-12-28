@@ -231,7 +231,8 @@ export function reglaPlanStudio(previo, nuevo, id) {
   p.setup = p.prueba ? 0 : entero(nuevo.setup, 0, 100000);
   p.minMeses = p.prueba ? 0 : entero(nuevo.minMeses, 0, 36);
   p.modulos = Object.fromEntries(MODULOS.map(m => [m, !!nuevo.modulos?.[m]]));
-  p.para = previo?.para === "gimnasio" || previo?.para === "barberia" ? previo.para : undefined;   // el tipo de plan no se cambia al editar
+  const para = previo ? previo.para : nuevo.para;   // se elige al crearlo; al editar no se cambia
+  p.para = para === "gimnasio" || para === "barberia" ? para : undefined;
   if (!p.para) delete p.para;
   if (p.para === "barberia") {
     // barbería: citas y clientes siempre; sin clases, paquetes ni rutinas. El bot de WhatsApp, el portal y los reportes sí se eligen.

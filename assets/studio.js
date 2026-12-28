@@ -15,6 +15,12 @@
   /* tipo de negocio de cada giro y de cada plan: studio, gimnasio o barbería (cada uno solo ve y contrata los planes de su tipo) */
   const tipoGiro = g => g === "gimnasio" || g === "barberia" ? g : "studio";
   const tipoPlan = p => p?.para === "gimnasio" || p?.para === "barberia" ? p.para : "studio";
+  /* nichos en los que se separan los planes que ofrecemos */
+  const NICHOS = {
+    studio: { t: "Studios", uno: "studio", varios: "studios" },
+    gimnasio: { t: "Gimnasios", uno: "gimnasio", varios: "gimnasios" },
+    barberia: { t: "Barberías", uno: "barbería", varios: "barberías" },
+  };
   const METODOS = { efectivo: "Efectivo", tarjeta: "Tarjeta", transferencia: "Transferencia" };
   const OCUPA = ["reservada", "asistio", "falto"];
   const POR_PAGINA = 10;
@@ -628,6 +634,8 @@ html[data-app="studio"][data-theme="dark"]{--amb-1:${rgba(oscuro, .13)};--accent
     const pagan = ST.lista.filter(s => s.estado !== "pausada" && !planes.find(p => p.id === s.plan)?.prueba);
     const enPrueba = ST.lista.filter(s => planes.find(p => p.id === s.plan)?.prueba);
     const nombre = id => planes.find(p => p.id === id)?.nombre || id;
+    const nicho = NICHOS[ST.nicho] ? ST.nicho : "studio", N = NICHOS[nicho];
+    const suyos = planes.filter(p => tipoPlan(p) === nicho);
     const top = planes.filter(p => !p.prueba).sort((a, b) => porPlan(b.id) - porPlan(a.id))[0];
     return `<div class="head"><div><div class="eyebrow">Studio</div><h1>Planes</h1></div><button type="button" class="btn btn-primary" data-st-plan-edit="">${ICON.mas}Nuevo plan</button></div>
     ${pend.length ? `<section class="panel"><div class="panel-h"><h2>Solicitudes de cambio de plan</h2><span class="chip warn">${pend.length} pendiente${pend.length > 1 ? "s" : ""}</span></div><div class="rows">${pend.map(o => `<div class="row st-fila st-socio">
@@ -640,25 +648,28 @@ html[data-app="studio"][data-theme="dark"]{--amb-1:${rgba(oscuro, .13)};--accent
       <div class="panel kpi"><span>Plan más contratado</span><b style="font-size:22px">${esc(top && porPlan(top.id) ? top.nombre : "—")}</b><small>por número de studios</small></div>
       <div class="panel kpi"><span>Solicitudes</span><b class="num">${pend.length}</b><small>cambios por aprobar</small></div>
     </div>
-    <div class="planes">${planes.map(p => tarjetaPlanSt(p, { accion: `<footer class="plancard-pie"><span class="note">${porPlan(p.id)} studio${porPlan(p.id) === 1 ? "" : "s"}</span><button type="button" class="btn btn-sm" data-st-plan-edit="${esc(p.id)}">Editar</button></footer>` })).join("")}</div>`;
+    <div class="st-nichos"><span class="seg" role="group" aria-label="Tipo de negocio">${Object.entries(NICHOS).map(([k, n]) => `<button type="button" data-st-nicho="${k}" aria-pressed="${k === nicho}">${n.t}</button>`).join("")}</span></div>
+    ${suyos.length ? "" : `<div class="panel empty"><b>Sin planes para ${N.varios}</b>Crea el primero con «Nuevo plan».</div>`}
+    <div class="planes">${suyos.map(p => tarjetaPlanSt(p, { accion: `<footer class="plancard-pie"><span class="note">${porPlan(p.id)} ${porPlan(p.id) === 1 ? N.uno : N.varios}</span><button type="button" class="btn btn-sm" data-st-plan-edit="${esc(p.id)}">Editar</button></footer>` })).join("")}</div>`;
   }
   function formPlanSt(id) {
-    const p = id ? ST.planes.find(x => x.id === id) : { nombre: "", precio: 0, lema: "", activo: true, destacado: false, modulos: { reservas: true, socios: true, paquetes: true }, topes: { maestros: 0, clases: 0, socios: 0, cuentas: 2 }, incluye: [], excluye: [] };
+    const p = id ? ST.planes.find(x => x.id === id) : { nombre: "", precio: 0, lema: "", activo: true, destacado: false, modulos: { reservas: true, socios: true, paquetes: true }, topes: { maestros: 0, clases: 0, socios: 0, cuentas: 2 }, incluye: [], excluye: [], ...(ST.nicho && ST.nicho !== "studio" ? { para: ST.nicho } : {}) };
+    const N = NICHOS[tipoPlan(p)];
     const M = p.modulos || {}, T = p.topes || {}, usado = id && ST.lista.some(s => s.plan === id);
     const chk = (k, txt, on) => `<label class="opc"><input type="checkbox" id="stPl_${k}" ${on ? "checked" : ""}><span>${txt}</span></label>`;
     const tope = (k, txt) => `<label class="field" for="stPlT_${k}"><span>${txt}</span><input class="input" id="stPlT_${k}" type="number" min="0" max="100000" value="${esc(T[k] || 0)}"></label>`;
     capa(`<form class="modal st-modal st-modal-ancho" data-st-form="plan" role="dialog" aria-modal="true" aria-labelledby="stPlT" novalidate>
-      <div class="modal-h"><h2 id="stPlT">${id ? `Editar ${esc(p.nombre)}` : "Nuevo plan para studios"}</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
+      <div class="modal-h"><h2 id="stPlT">${id ? `Editar ${esc(p.nombre)}` : `Nuevo plan para ${N.varios}`}</h2><button type="button" class="x" data-cerrar aria-label="Cerrar">${ICON.cerrar}</button></div>
       <div class="modal-b st-form st-dos">
         <div class="st-col">
           <div class="grid2"><label class="field" for="stPlNom"><span>Nombre</span><input class="input" id="stPlNom" maxlength="40" value="${esc(p.nombre)}" placeholder="Reservas"></label>
             <label class="field" for="stPlPre"><span>${p.prueba ? "Duración (días)" : "Precio mensual (MXN)"}</span><input class="input" id="stPlPre" type="number" min="0" max="100000" value="${esc(p.prueba ? p.dias || 14 : p.precio)}"></label></div>
           ${p.prueba ? "" : `<div class="grid2"><label class="field" for="stPlSetup"><span>Instalación, pago único (MXN)</span><input class="input" id="stPlSetup" type="number" min="0" max="100000" value="${esc(p.setup || 0)}"></label>
             <label class="field" for="stPlMin"><span>Mínimo de meses</span><input class="input" id="stPlMin" type="number" min="0" max="36" value="${esc(p.minMeses || 0)}"></label></div>`}
-          <label class="field" for="stPlLema"><span>Frase corta</span><input class="input" id="stPlLema" maxlength="110" value="${esc(p.lema || "")}" placeholder="Para qué studio es, en una línea"></label>
+          <label class="field" for="stPlLema"><span>Frase corta</span><input class="input" id="stPlLema" maxlength="110" value="${esc(p.lema || "")}" placeholder="Para quién es, en una línea"></label>
           <div class="field"><span>Secciones que incluye</span><div class="opciones">${p.para === "barberia" ? `<small class="note">Citas y clientes vienen siempre. Una barbería no usa clases ni paquetes.</small>${chk("whatsapp", "Bot de WhatsApp para agendar citas", M.whatsapp)}${chk("portal", "Portal de clientes con pago con tarjeta", M.portal)}${chk("reportes", "Reportes del mes", M.reportes)}` : p.para === "gimnasio" ? `<small class="note">Socios y membresías vienen siempre. Un gimnasio no usa reservas ni bot de clases.</small>${chk("portal", "Portal de socios con pago con tarjeta", M.portal)}${chk("reportes", "Reportes del mes", M.reportes)}${chk("rutinas", "Rutinas y progreso (requiere portal)", M.rutinas)}` : `${chk("reservas", "Reservas, socios y paquetes", M.reservas)}${chk("socios", "Solo registro de socios", M.socios && !M.reservas)}${chk("whatsapp", "Bot de WhatsApp", M.whatsapp)}${chk("portal", "Portal de socios con pago con tarjeta", M.portal)}${chk("reportes", "Reportes del mes", M.reportes)}`}</div></div>
           <div class="field"><span>Topes (0 = sin límite)</span><div class="grid2">${tope("maestros", "Maestros activos")}${tope("clases", "Clases activas")}${tope("socios", "Socios")}${tope("cuentas", "Cuentas del equipo")}</div></div>
-          <div class="opciones">${chk("destacado", "Marcar como recomendado", p.destacado)}${chk("activo", "Visible para los studios", p.activo !== false)}</div>
+          <div class="opciones">${chk("destacado", "Marcar como recomendado", p.destacado)}${chk("activo", `Visible para ${N.varios}`, p.activo !== false)}</div>
         </div>
         <div class="st-col">
           <label class="field" for="stPlInc"><span>Incluye (uno por renglón)</span><textarea class="input" id="stPlInc" maxlength="1200" rows="6">${esc((p.incluye || []).join("\n"))}</textarea></label>
@@ -666,7 +677,7 @@ html[data-app="studio"][data-theme="dark"]{--amb-1:${rgba(oscuro, .13)};--accent
           <p class="err" role="alert" hidden></p>
         </div></div>
       <div class="modal-f">${id && !p.prueba && !usado ? `<button type="button" class="btn btn-danger" data-st-plan-borrar="${esc(id)}" style="margin-right:auto">Eliminar plan</button>` : ""}<button type="button" class="btn" data-cerrar>Atrás</button><button type="submit" class="btn btn-primary">${id ? "Guardar plan" : "Crear plan"}</button></div>
-      <input type="hidden" id="stPlId" value="${esc(id || "")}"></form>`, { fijo: true });
+      <input type="hidden" id="stPlId" value="${esc(id || "")}"><input type="hidden" id="stPlPara" value="${tipoPlan(p)}"></form>`, { fijo: true });
   }
 
   /* ================= Admin: plan y pagos de un studio ================= */
@@ -878,6 +889,7 @@ html[data-app="studio"][data-theme="dark"]{--amb-1:${rgba(oscuro, .13)};--accent
         ST.busca = ""; render();
       } catch (er) { toast(er.message); }
     })();
+    if (ds.stNicho) { ST.nicho = ds.stNicho; render(); return document.querySelector(`[data-st-nicho="${ST.nicho}"]`)?.focus({ preventScroll: true }); }
     if (ds.stDia) { ST.dia = ds.stDia; return render(); }
     if (ds.stMes) { ST.mes = ds.stMes; return render(); }
     if (ds.stPedir) return pedirPlan(ds.stPedir);
@@ -1020,7 +1032,7 @@ html[data-app="studio"][data-theme="dark"]{--amb-1:${rgba(oscuro, .13)};--accent
       const clave = val("#stPlId") ? pid : (ST.planes.some(p => p.id === "st-" + pid) ? `st-${pid}-${Date.now().toString(36).slice(-3)}` : "st-" + pid);
       const previo = ST.planes.find(p => p.id === clave) || {};
       const chk = k => !!$(`#stPl_${k}`)?.checked, num = k => val(`#stPlT_${k}`);
-      const data = { nombre: val("#stPlNom"), lema: val("#stPlLema"), [previo.prueba ? "dias" : "precio"]: val("#stPlPre"), setup: val("#stPlSetup"), minMeses: val("#stPlMin"), orden: previo.orden ?? ST.planes.length,
+      const data = { para: val("#stPlPara"), nombre: val("#stPlNom"), lema: val("#stPlLema"), [previo.prueba ? "dias" : "precio"]: val("#stPlPre"), setup: val("#stPlSetup"), minMeses: val("#stPlMin"), orden: previo.orden ?? ST.planes.length,
         modulos: { reservas: chk("reservas"), socios: chk("reservas") || chk("socios"), paquetes: chk("reservas"), whatsapp: chk("whatsapp"), portal: chk("portal"), reportes: chk("reportes"), rutinas: $("#stPl_rutinas") ? chk("rutinas") : undefined },
         topes: { maestros: num("maestros"), clases: num("clases"), socios: num("socios"), cuentas: num("cuentas") },
         incluye: val("#stPlInc"), excluye: val("#stPlExc"), destacado: chk("destacado"), activo: chk("activo") };
